@@ -1,0 +1,18 @@
+# Build outputs
+build/
+*.o
+*.dylib
+*.so
+*.dll
+*.dSYM/
+
+# macOS & Python
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local planning & agent docs
+GEMINI.md
+veccore_architecture_rationale_interview_guide.md
+veccore_product_requirements_document.md
