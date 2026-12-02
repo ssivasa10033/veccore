@@ -1,8 +1,58 @@
 #include "veccore.h"
 
 #include <assert.h>
+#include <float.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+
+static int approx_equal(float a, float b, float eps) {
+    if (isnan(a) || isinf(a) || isnan(b) || isinf(b)) {
+        return 0;
+    }
+    return fabsf(a - b) <= eps;
+}
+
+static int float_bits_equal(float a, float b) {
+    return memcmp(&a, &b, sizeof(float)) == 0;
+}
+
+static void write_raw_bytes(const char* path, const void* data, size_t len) {
+    FILE* fp = fopen(path, "wb");
+    assert(fp != NULL);
+    if (len > 0) {
+        assert(fwrite(data, 1U, len, fp) == len);
+    }
+    assert(fclose(fp) == 0);
+}
+
+static long get_file_size(const char* path) {
+    FILE* fp = fopen(path, "rb");
+    assert(fp != NULL);
+    assert(fseek(fp, 0, SEEK_END) == 0);
+    long sz = ftell(fp);
+    assert(fclose(fp) == 0);
+    return sz;
+}
+
+static void pack_vbin_header(
+    uint8_t     out[24],
+    const char  magic[4],
+    uint32_t    version,
+    uint64_t    dim,
+    uint64_t    count
+) {
+    memcpy(out, magic, 4U);
+    out[4] = (uint8_t)(version & 0xFFU);
+    out[5] = (uint8_t)((version >> 8U) & 0xFFU);
+    out[6] = (uint8_t)((version >> 16U) & 0xFFU);
+    out[7] = (uint8_t)((version >> 24U) & 0xFFU);
+    for (size_t i = 0; i < 8U; i++) {
+        out[8U + i]  = (uint8_t)((dim >> (8U * i)) & 0xFFULL);
+        out[16U + i] = (uint8_t)((count >> (8U * i)) & 0xFFULL);
+    }
+}
 
 static void test_create_and_destroy(void) {
     /* Invalid zero dimensionality must fail cleanly */
@@ -144,12 +194,603 @@ static void test_accessor_bounds(void) {
     vec_destroy(store);
 }
 
+static void test_math_kernels_exact(void) {
+    const float eps = 1e-5f;
+
+    /* Hand-calculated Dot Product */
+    const float a3[3] = { 1.0f, 2.0f, 3.0f };
+    const float b3[3] = { 4.0f, 5.0f, 6.0f };
+    assert(approx_equal(vec_dot_product(a3, b3, 3), 32.0f, eps));
+
+    const float ortho_a[3] = { 1.0f, 0.0f, -1.0f };
+    const float ortho_b[3] = { 1.0f, 5.0f,  1.0f };
+    assert(approx_equal(vec_dot_product(ortho_a, ortho_b, 3), 0.0f, eps));
+
+    const float neg_a[2] = {  2.0f, -3.0f };
+    const float neg_b[2] = { -4.0f,  5.0f };
+    assert(approx_equal(vec_dot_product(neg_a, neg_b, 2), -23.0f, eps));
+
+    /* Hand-calculated Cosine Similarity */
+    const float scaled[3] = { 2.0f, 4.0f, 6.0f };
+    const float opp[3]    = { -2.0f, -4.0f, -6.0f };
+    assert(approx_equal(vec_cosine_similarity(a3, scaled, 3), 1.0f, eps));
+    assert(approx_equal(vec_cosine_similarity(a3, opp, 3), -1.0f, eps));
+
+    const float unit_x[3] = { 1.0f, 0.0f, 0.0f };
+    const float unit_y[3] = { 0.0f, 1.0f, 0.0f };
+    assert(approx_equal(vec_cosine_similarity(unit_x, unit_y, 3), 0.0f, eps));
+
+    const float d2_x[2]    = { 1.0f, 0.0f };
+    const float d2_diag[2] = { 1.0f, 1.0f };
+    assert(approx_equal(vec_cosine_similarity(d2_x, d2_diag, 2), 0.70710678f, eps));
+
+    const float p34[2] = { 3.0f, 4.0f };
+    const float p43[2] = { 4.0f, 3.0f };
+    assert(approx_equal(vec_cosine_similarity(p34, p43, 2), 0.96f, eps));
+
+    /* Hand-calculated Euclidean (L2) Distance */
+    const float same[3] = { 3.0f, -4.0f, 5.0f };
+    assert(approx_equal(vec_euclidean_distance(same, same, 3), 0.0f, eps));
+
+    const float e1[2] = { 1.0f, 2.0f };
+    const float e2[2] = { 4.0f, 6.0f }; /* dx=3, dy=4 -> L2=5 */
+    assert(approx_equal(vec_euclidean_distance(e1, e2, 2), 5.0f, eps));
+
+    const float e3[3] = { 1.0f, 2.0f, 3.0f };
+    const float e4[3] = { 3.0f, 5.0f, 9.0f }; /* dx=2, dy=3, dz=6 -> sqrt(49)=7 */
+    assert(approx_equal(vec_euclidean_distance(e3, e4, 3), 7.0f, eps));
+
+    /* End-to-end vec_search() verification where all 3 metrics rank differently */
+    VecStore* store = vec_create(8, 2);
+    assert(store != NULL);
+
+    const float v0[2] = {  6.0f, 8.0f }; /* dot= 6, cos= 0.6, L2=sqrt(89) */
+    const float v1[2] = {  1.0f, 0.0f }; /* dot= 1, cos= 1.0, L2=0 */
+    const float v2[2] = {  2.0f, 0.0f }; /* dot= 2, cos= 1.0, L2=1 */
+    const float v3[2] = { -1.0f, 0.0f }; /* dot=-1, cos=-1.0, L2=2 */
+    const float v4[2] = {  3.0f, 4.0f }; /* dot= 3, cos= 0.6, L2=sqrt(20) */
+    assert(vec_add(store, v0, 0ULL) == 0);
+    assert(vec_add(store, v1, 0ULL) == 0);
+    assert(vec_add(store, v2, 0ULL) == 0);
+    assert(vec_add(store, v3, 0ULL) == 0);
+    assert(vec_add(store, v4, 0ULL) == 0);
+
+    const float query[2] = { 1.0f, 0.0f };
+    SearchResult res[5];
+
+    /* METRIC_DOT: 0 (6.0), 4 (3.0), 2 (2.0), 1 (1.0), 3 (-1.0) */
+    size_t n = vec_search(store, query, 0ULL, 0ULL, METRIC_DOT, 5, res);
+    assert(n == 5);
+    assert(res[0].id == 0 && approx_equal(res[0].score,  6.0f, eps));
+    assert(res[1].id == 4 && approx_equal(res[1].score,  3.0f, eps));
+    assert(res[2].id == 2 && approx_equal(res[2].score,  2.0f, eps));
+    assert(res[3].id == 1 && approx_equal(res[3].score,  1.0f, eps));
+    assert(res[4].id == 3 && approx_equal(res[4].score, -1.0f, eps));
+
+    /* METRIC_COSINE with tie-breaking by ascending id: 1 (1.0), 2 (1.0), 0 (0.6), 4 (0.6), 3 (-1.0) */
+    n = vec_search(store, query, 0ULL, 0ULL, METRIC_COSINE, 5, res);
+    assert(n == 5);
+    assert(res[0].id == 1 && approx_equal(res[0].score,  1.0f, eps));
+    assert(res[1].id == 2 && approx_equal(res[1].score,  1.0f, eps));
+    assert(res[2].id == 0 && approx_equal(res[2].score,  0.6f, eps));
+    assert(res[3].id == 4 && approx_equal(res[3].score,  0.6f, eps));
+    assert(res[4].id == 3 && approx_equal(res[4].score, -1.0f, eps));
+
+    /* METRIC_EUCLIDEAN ascending non-negative L2: 1 (0), 2 (1), 3 (2), 4 (sqrt(20)), 0 (sqrt(89)) */
+    n = vec_search(store, query, 0ULL, 0ULL, METRIC_EUCLIDEAN, 5, res);
+    assert(n == 5);
+    assert(res[0].id == 1 && approx_equal(res[0].score, 0.0f, eps));
+    assert(res[1].id == 2 && approx_equal(res[1].score, 1.0f, eps));
+    assert(res[2].id == 3 && approx_equal(res[2].score, 2.0f, eps));
+    assert(res[3].id == 4 && approx_equal(res[3].score, sqrtf(20.0f), eps));
+    assert(res[4].id == 0 && approx_equal(res[4].score, sqrtf(89.0f), eps));
+
+    vec_destroy(store);
+}
+
+static void test_zero_vector_edge_cases(void) {
+    const float eps     = 1e-5f;
+    const float zero[3] = { 0.0f, 0.0f, 0.0f };
+    const float pos[3]  = { 3.0f, 4.0f, 0.0f };
+    const float neg[3]  = { -3.0f, -4.0f, 0.0f };
+
+    /* Direct kernel calls must never produce NaN or divide-by-zero */
+    float c1 = vec_cosine_similarity(zero, pos, 3);
+    float c2 = vec_cosine_similarity(pos, zero, 3);
+    float c3 = vec_cosine_similarity(zero, zero, 3);
+    assert(!isnan(c1) && c1 == 0.0f);
+    assert(!isnan(c2) && c2 == 0.0f);
+    assert(!isnan(c3) && c3 == 0.0f);
+
+    assert(approx_equal(vec_dot_product(zero, pos, 3), 0.0f, eps));
+    assert(approx_equal(vec_dot_product(zero, zero, 3), 0.0f, eps));
+    assert(approx_equal(vec_euclidean_distance(zero, zero, 3), 0.0f, eps));
+    assert(approx_equal(vec_euclidean_distance(zero, pos, 3), 5.0f, eps));
+
+    VecStore* store = vec_create(4, 3);
+    assert(store != NULL);
+    assert(vec_add(store, neg,  0ULL) == 0); /* id 0 */
+    assert(vec_add(store, zero, 0ULL) == 0); /* id 1 */
+    assert(vec_add(store, pos,  0ULL) == 0); /* id 2 */
+
+    SearchResult res[3];
+
+    /* Non-zero query against store containing zero vector: pos (1.0), zero (0.0), neg (-1.0) */
+    size_t n = vec_search(store, pos, 0ULL, 0ULL, METRIC_COSINE, 3, res);
+    assert(n == 3);
+    assert(res[0].id == 2 && approx_equal(res[0].score,  1.0f, eps));
+    assert(res[1].id == 1 && approx_equal(res[1].score,  0.0f, eps));
+    assert(res[2].id == 0 && approx_equal(res[2].score, -1.0f, eps));
+
+    /* Zero query against all 3 metrics */
+    n = vec_search(store, zero, 0ULL, 0ULL, METRIC_COSINE, 3, res);
+    assert(n == 3);
+    for (size_t i = 0; i < n; i++) {
+        assert(res[i].id == (uint32_t)i);
+        assert(!isnan(res[i].score) && res[i].score == 0.0f);
+    }
+
+    n = vec_search(store, zero, 0ULL, 0ULL, METRIC_DOT, 3, res);
+    assert(n == 3);
+    for (size_t i = 0; i < n; i++) {
+        assert(res[i].id == (uint32_t)i);
+        assert(!isnan(res[i].score) && res[i].score == 0.0f);
+    }
+
+    /* Euclidean distance from zero: zero vector (id 1) is distance 0, neg/pos are distance 5 (id 0 before id 2) */
+    n = vec_search(store, zero, 0ULL, 0ULL, METRIC_EUCLIDEAN, 3, res);
+    assert(n == 3);
+    assert(res[0].id == 1 && approx_equal(res[0].score, 0.0f, eps));
+    assert(res[1].id == 0 && approx_equal(res[1].score, 5.0f, eps));
+    assert(res[2].id == 2 && approx_equal(res[2].score, 5.0f, eps));
+
+    vec_destroy(store);
+}
+
+static void test_bitmask_filtering(void) {
+    const uint64_t BIT_SPICY  = (1ULL << 0);
+    const uint64_t BIT_SOUR   = (1ULL << 1);
+    const uint64_t BIT_SWEET  = (1ULL << 2);
+    const uint64_t BIT_UMAMI  = (1ULL << 31);
+    const uint64_t BIT_HIGH63 = (1ULL << 63);
+
+    VecStore* store = vec_create(8, 2);
+    assert(store != NULL);
+
+    /* Give distinct dot products with query [1, 0] to verify ranking among filtered subsets */
+    const float v0[2] = { 10.0f, 0.0f }; /* SPICY | SWEET */
+    const float v1[2] = { 20.0f, 0.0f }; /* SPICY | SOUR */
+    const float v2[2] = { 30.0f, 0.0f }; /* SPICY | SOUR | HIGH63 */
+    const float v3[2] = { 40.0f, 0.0f }; /* SOUR | UMAMI */
+    const float v4[2] = { 50.0f, 0.0f }; /* 0ULL (no tags) */
+
+    assert(vec_add(store, v0, BIT_SPICY | BIT_SWEET) == 0);
+    assert(vec_add(store, v1, BIT_SPICY | BIT_SOUR) == 0);
+    assert(vec_add(store, v2, BIT_SPICY | BIT_SOUR | BIT_HIGH63) == 0);
+    assert(vec_add(store, v3, BIT_SOUR | BIT_UMAMI) == 0);
+    assert(vec_add(store, v4, 0ULL) == 0);
+
+    const float query[2] = { 1.0f, 0.0f };
+    SearchResult res[5];
+
+    /* Matches all (req=0, excl=0) */
+    size_t n = vec_search(store, query, 0ULL, 0ULL, METRIC_DOT, 5, res);
+    assert(n == 5);
+    assert(res[0].id == 4 && res[1].id == 3 && res[2].id == 2 && res[3].id == 1 && res[4].id == 0);
+
+    /* Matches subset: required = SPICY | SOUR -> ids 2, 1 */
+    n = vec_search(store, query, BIT_SPICY | BIT_SOUR, 0ULL, METRIC_DOT, 5, res);
+    assert(n == 2);
+    assert(res[0].id == 2 && res[1].id == 1);
+
+    /* Matches subset on high bit 63 -> only id 2 */
+    n = vec_search(store, query, BIT_HIGH63, 0ULL, METRIC_DOT, 5, res);
+    assert(n == 1);
+    assert(res[0].id == 2);
+
+    /* Matches none: no item has SPICY | UMAMI */
+    n = vec_search(store, query, BIT_SPICY | BIT_UMAMI, 0ULL, METRIC_DOT, 5, res);
+    assert(n == 0);
+
+    /* Excluded mask alone: exclude SOUR | SWEET -> only id 4 (0ULL) */
+    n = vec_search(store, query, 0ULL, BIT_SOUR | BIT_SWEET, METRIC_DOT, 5, res);
+    assert(n == 1);
+    assert(res[0].id == 4);
+
+    /* Combined required + excluded: require SPICY, exclude HIGH63 | SWEET -> only id 1 */
+    n = vec_search(store, query, BIT_SPICY, BIT_HIGH63 | BIT_SWEET, METRIC_DOT, 5, res);
+    assert(n == 1);
+    assert(res[0].id == 1);
+
+    /* Contradictory masks: bit present in both required and excluded -> 0 */
+    n = vec_search(store, query, BIT_SPICY | BIT_SOUR, BIT_SOUR, METRIC_DOT, 5, res);
+    assert(n == 0);
+
+    vec_destroy(store);
+}
+
+static void test_search_boundary_cases(void) {
+    const float eps      = 1e-5f;
+    const float query[2] = { 1.0f, 0.0f };
+    SearchResult res[10];
+
+    /* Direct kernel NULL / dim == 0 guards */
+    assert(vec_dot_product(NULL, query, 2) == 0.0f);
+    assert(vec_dot_product(query, NULL, 2) == 0.0f);
+    assert(vec_dot_product(query, query, 0) == 0.0f);
+    assert(vec_cosine_similarity(NULL, query, 2) == 0.0f);
+    assert(vec_cosine_similarity(query, NULL, 2) == 0.0f);
+    assert(vec_cosine_similarity(query, query, 0) == 0.0f);
+    assert(vec_euclidean_distance(NULL, query, 2) == 0.0f);
+    assert(vec_euclidean_distance(query, NULL, 2) == 0.0f);
+    assert(vec_euclidean_distance(query, query, 0) == 0.0f);
+
+    /* NULL store */
+    assert(vec_search(NULL, query, 0ULL, 0ULL, METRIC_COSINE, 5, res) == 0);
+
+    /* Empty store */
+    VecStore* empty = vec_create(4, 2);
+    assert(empty != NULL);
+    assert(vec_search(empty, query, 0ULL, 0ULL, METRIC_COSINE, 5, res) == 0);
+    assert(vec_search(empty, query, 0ULL, 0ULL, METRIC_DOT, 5, res) == 0);
+    assert(vec_search(empty, query, 0ULL, 0ULL, METRIC_EUCLIDEAN, 5, res) == 0);
+    vec_destroy(empty);
+
+    /* Small store for NULL / top_k == 0 / top_k > count / invalid metric */
+    VecStore* small = vec_create(4, 2);
+    assert(small != NULL);
+    const float s0[2] = { 2.0f, 0.0f };
+    const float s1[2] = { 5.0f, 0.0f };
+    const float s2[2] = { 1.0f, 0.0f };
+    assert(vec_add(small, s0, 0ULL) == 0);
+    assert(vec_add(small, s1, 0ULL) == 0);
+    assert(vec_add(small, s2, 0ULL) == 0);
+
+    /* NULL query and NULL out_results */
+    assert(vec_search(small, NULL, 0ULL, 0ULL, METRIC_DOT, 3, res) == 0);
+    assert(vec_search(small, query, 0ULL, 0ULL, METRIC_DOT, 3, NULL) == 0);
+
+    /* Invalid metric enum */
+    assert(vec_search(small, query, 0ULL, 0ULL, (MetricType)99, 3, res) == 0);
+
+    /* top_k == 0 must return 0 and leave out_results untouched */
+    res[0].id    = 0xDEADBEEFU;
+    res[0].score = -999.0f;
+    assert(vec_search(small, query, 0ULL, 0ULL, METRIC_DOT, 0, res) == 0);
+    assert(res[0].id == 0xDEADBEEFU && res[0].score == -999.0f);
+
+    /* top_k > count returns count sorted results */
+    size_t n = vec_search(small, query, 0ULL, 0ULL, METRIC_DOT, 10, res);
+    assert(n == 3);
+    assert(res[0].id == 1 && approx_equal(res[0].score, 5.0f, eps));
+    assert(res[1].id == 0 && approx_equal(res[1].score, 2.0f, eps));
+    assert(res[2].id == 2 && approx_equal(res[2].score, 1.0f, eps));
+
+    /* top_k == 1 returns the single best element */
+    n = vec_search(small, query, 0ULL, 0ULL, METRIC_DOT, 1, res);
+    assert(n == 1);
+    assert(res[0].id == 1 && approx_equal(res[0].score, 5.0f, eps));
+
+    vec_destroy(small);
+
+    /*
+     * Bounded Top-K heap stress test: 50 vectors inserted in scrambled rank order.
+     * Since gcd(17, 50) == 1, rank = (i * 17) % 50 visits every rank 0..49 once.
+     */
+    const size_t total = 50;
+    VecStore* heap_store = vec_create(total, 2);
+    assert(heap_store != NULL);
+
+    uint32_t id_for_rank[50];
+    for (size_t i = 0; i < total; i++) {
+        size_t rank = (i * 17U) % total;
+        id_for_rank[rank] = (uint32_t)i;
+        float vec[2] = { (float)(rank + 1U), 1.0f };
+        assert(vec_add(heap_store, vec, 0ULL) == 0);
+    }
+
+    /* Top-5 Dot Product: highest ranks 49, 48, 47, 46, 45 */
+    n = vec_search(heap_store, query, 0ULL, 0ULL, METRIC_DOT, 5, res);
+    assert(n == 5);
+    for (size_t k = 0; k < 5; k++) {
+        size_t expected_rank = 49U - k;
+        assert(res[k].id == id_for_rank[expected_rank]);
+        assert(approx_equal(res[k].score, (float)(expected_rank + 1U), eps));
+    }
+
+    /* Top-5 Cosine Similarity: highest ranks 49, 48, 47, 46, 45 */
+    n = vec_search(heap_store, query, 0ULL, 0ULL, METRIC_COSINE, 5, res);
+    assert(n == 5);
+    for (size_t k = 0; k < 5; k++) {
+        size_t expected_rank = 49U - k;
+        float  x             = (float)(expected_rank + 1U);
+        float  expected_cos  = x / sqrtf(x * x + 1.0f);
+        assert(res[k].id == id_for_rank[expected_rank]);
+        assert(approx_equal(res[k].score, expected_cos, eps));
+    }
+
+    /* Top-5 Euclidean Distance: closest ranks 0, 1, 2, 3, 4 */
+    n = vec_search(heap_store, query, 0ULL, 0ULL, METRIC_EUCLIDEAN, 5, res);
+    assert(n == 5);
+    for (size_t k = 0; k < 5; k++) {
+        size_t expected_rank = k;
+        float  dx            = (float)expected_rank;
+        float  expected_dist = sqrtf(dx * dx + 1.0f);
+        assert(res[k].id == id_for_rank[expected_rank]);
+        assert(approx_equal(res[k].score, expected_dist, eps));
+    }
+
+    vec_destroy(heap_store);
+}
+
+static void test_vbin_round_trip(void) {
+    const char*  path  = "build/test_vbin_round_trip.vbin";
+    const size_t dim   = 5;
+    const size_t count = 20;
+
+    /* Start with small capacity to exercise realloc growth before saving. */
+    VecStore* orig = vec_create(4, dim);
+    assert(orig != NULL);
+
+    /* Include tricky IEEE-754 bit patterns: -0.0f, +0.0f, subnormals, negatives, fractions. */
+    const float special0[5] = { -0.0f, +0.0f, FLT_TRUE_MIN, -FLT_TRUE_MIN, 1.0f };
+    const float special1[5] = { 3.1415927f, -2.7182818f, 0.12345679f, -999.875f, 42.5f };
+    assert(vec_add(orig, special0, 0ULL) == 0);
+    assert(vec_add(orig, special1, UINT64_MAX) == 0);
+
+    for (size_t i = 2; i < count; i++) {
+        float v[5];
+        for (size_t j = 0; j < dim; j++) {
+            v[j] = (float)((int)i - 9) * 0.375f + (float)(j + 1U) * ((i % 2U == 0U) ? 1.125f : -0.625f);
+        }
+        uint64_t mask = ((i % 2U == 0U) ? (1ULL << 0) : 0ULL)
+                      | ((i % 3U == 0U) ? (1ULL << 5) : 0ULL)
+                      | ((i % 5U == 0U) ? (1ULL << 63) : 0ULL)
+                      | ((uint64_t)i << 16U);
+        assert(vec_add(orig, v, mask) == 0);
+    }
+
+    assert(vec_count(orig) == count);
+    assert(vec_save(orig, path) == 0);
+
+    /* Verify exact compact file size: 24B header + count*dim*4B floats + count*8B masks. */
+    const long expected_size = (long)(24U + count * dim * sizeof(float) + count * sizeof(uint64_t));
+    assert(get_file_size(path) == expected_size);
+
+    VecStore* loaded = vec_load(path);
+    assert(loaded != NULL);
+    assert(vec_dim(loaded) == dim);
+    assert(vec_count(loaded) == count);
+    assert(vec_capacity(loaded) >= count);
+
+    /* Exact float bit-equality (including -0.0f sign bit) and exact 64-bit mask equality. */
+    for (size_t i = 0; i < count; i++) {
+        const float* orig_vec   = vec_get_vector(orig, i);
+        const float* loaded_vec = vec_get_vector(loaded, i);
+        assert(orig_vec != NULL && loaded_vec != NULL);
+        for (size_t j = 0; j < dim; j++) {
+            assert(float_bits_equal(orig_vec[j], loaded_vec[j]));
+        }
+
+        uint64_t orig_mask   = 0;
+        uint64_t loaded_mask = 0;
+        assert(vec_get_mask(orig, i, &orig_mask) == 0);
+        assert(vec_get_mask(loaded, i, &loaded_mask) == 0);
+        assert(orig_mask == loaded_mask);
+    }
+
+    /* Identical vec_search results across all 3 metrics, both unfiltered and bitmask-filtered. */
+    const float      query[5]   = { 1.5f, -0.75f, 2.25f, -1.0f, 0.5f };
+    const MetricType metrics[3] = { METRIC_COSINE, METRIC_EUCLIDEAN, METRIC_DOT };
+    const uint64_t   req_cases[2]  = { 0ULL, (1ULL << 0) };
+    const uint64_t   excl_cases[2] = { 0ULL, (1ULL << 63) };
+
+    for (size_t m = 0; m < 3; m++) {
+        for (size_t f = 0; f < 2; f++) {
+            SearchResult res_orig[10];
+            SearchResult res_loaded[10];
+            size_t n_orig   = vec_search(orig, query, req_cases[f], excl_cases[f], metrics[m], 10, res_orig);
+            size_t n_loaded = vec_search(loaded, query, req_cases[f], excl_cases[f], metrics[m], 10, res_loaded);
+            assert(n_orig == n_loaded);
+            assert(n_orig > 0);
+            for (size_t k = 0; k < n_orig; k++) {
+                assert(res_orig[k].id == res_loaded[k].id);
+                assert(float_bits_equal(res_orig[k].score, res_loaded[k].score));
+            }
+        }
+    }
+
+    /* Reloaded store must remain mutable and safely grow via realloc on subsequent vec_add(). */
+    const float    extra_vec[5] = { 9.0f, 8.0f, 7.0f, 6.0f, 5.0f };
+    const uint64_t extra_mask   = 0xCAFEBABE12345678ULL;
+    assert(vec_add(loaded, extra_vec, extra_mask) == 0);
+    assert(vec_count(loaded) == count + 1U);
+    const float* appended = vec_get_vector(loaded, count);
+    assert(appended != NULL);
+    for (size_t j = 0; j < dim; j++) {
+        assert(float_bits_equal(appended[j], extra_vec[j]));
+    }
+    uint64_t appended_mask = 0;
+    assert(vec_get_mask(loaded, count, &appended_mask) == 0 && appended_mask == extra_mask);
+
+    vec_destroy(loaded);
+    vec_destroy(orig);
+    assert(remove(path) == 0);
+}
+
+static void test_vbin_empty_store(void) {
+    const char*  path = "build/test_vbin_empty.vbin";
+    const size_t dim  = 7;
+
+    VecStore* orig = vec_create(8, dim);
+    assert(orig != NULL);
+    assert(vec_count(orig) == 0);
+
+    assert(vec_save(orig, path) == 0);
+    assert(get_file_size(path) == 24L);
+
+    VecStore* loaded = vec_load(path);
+    assert(loaded != NULL);
+    assert(vec_count(loaded) == 0);
+    assert(vec_dim(loaded) == dim);
+    assert(vec_capacity(loaded) >= 1);
+    assert(vec_get_vector(loaded, 0) == NULL);
+
+    uint64_t mask = 0;
+    assert(vec_get_mask(loaded, 0, &mask) == -1);
+
+    const float  query[7] = { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f };
+    SearchResult res[4];
+    assert(vec_search(loaded, query, 0ULL, 0ULL, METRIC_COSINE, 4, res) == 0);
+
+    /* Ensure the reloaded empty store accepts new vectors cleanly. */
+    assert(vec_add(loaded, query, 0xA5A5ULL) == 0);
+    assert(vec_count(loaded) == 1);
+    assert(vec_get_mask(loaded, 0, &mask) == 0 && mask == 0xA5A5ULL);
+    const float* got = vec_get_vector(loaded, 0);
+    assert(got != NULL);
+    for (size_t j = 0; j < dim; j++) {
+        assert(float_bits_equal(got[j], query[j]));
+    }
+
+    vec_destroy(loaded);
+    vec_destroy(orig);
+    assert(remove(path) == 0);
+}
+
+static void test_vbin_errors_and_corruption(void) {
+    const char* tmp_path = "build/test_vbin_corrupt.vbin";
+
+    /* Build a small valid store for NULL/invalid-path tests and to synthesize a valid image. */
+    VecStore* valid = vec_create(4, 4);
+    assert(valid != NULL);
+    const float v0[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
+    const float v1[4] = { -1.5f, 0.5f, -2.5f, 3.5f };
+    const float v2[4] = { 0.0f, -0.0f, 10.0f, -20.0f };
+    assert(vec_add(valid, v0, 0x11ULL) == 0);
+    assert(vec_add(valid, v1, 0x22ULL) == 0);
+    assert(vec_add(valid, v2, (1ULL << 63) | 0x33ULL) == 0);
+
+    /* NULL arguments and nonexistent paths */
+    assert(vec_save(NULL, tmp_path) == -1);
+    assert(vec_save(valid, NULL) == -1);
+    assert(vec_save(NULL, NULL) == -1);
+    assert(vec_save(valid, "") == -1);
+    assert(vec_save(valid, "build/nonexistent_vbin_dir/out.vbin") == -1);
+    assert(vec_load(NULL) == NULL);
+    assert(vec_load("build/does_not_exist_veccore.vbin") == NULL);
+
+    /* Save a valid 96-byte fixture (24B header + 48B floats + 24B masks) and read it into RAM. */
+    assert(vec_save(valid, tmp_path) == 0);
+    assert(get_file_size(tmp_path) == 96L);
+    uint8_t good_buf[96];
+    FILE*   fp = fopen(tmp_path, "rb");
+    assert(fp != NULL);
+    assert(fread(good_buf, 1U, sizeof(good_buf), fp) == sizeof(good_buf));
+    assert(fclose(fp) == 0);
+    assert(remove(tmp_path) == 0);
+    vec_destroy(valid);
+
+    /* 1. Empty file (0 bytes) */
+    write_raw_bytes(tmp_path, NULL, 0);
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    /* 2. Bad magic bytes */
+    uint8_t bad_magic[96];
+    memcpy(bad_magic, good_buf, sizeof(good_buf));
+    memcpy(bad_magic, "NOPE", 4U);
+    write_raw_bytes(tmp_path, bad_magic, sizeof(bad_magic));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    memcpy(bad_magic, good_buf, sizeof(good_buf));
+    bad_magic[3] = '\0';
+    write_raw_bytes(tmp_path, bad_magic, sizeof(bad_magic));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    /* 3. Unsupported versions (0, 2, UINT32_MAX) */
+    const uint32_t bad_versions[3] = { 0U, 2U, UINT32_MAX };
+    for (size_t i = 0; i < 3; i++) {
+        uint8_t bad_ver[96];
+        memcpy(bad_ver, good_buf, sizeof(good_buf));
+        pack_vbin_header(bad_ver, "VCOR", bad_versions[i], 4ULL, 3ULL);
+        write_raw_bytes(tmp_path, bad_ver, sizeof(bad_ver));
+        assert(vec_load(tmp_path) == NULL);
+        assert(remove(tmp_path) == 0);
+    }
+
+    /* 4. Invalid header metadata: dim == 0, oversized claims, and size_t overflow claims */
+    uint8_t bad_hdr[24];
+    pack_vbin_header(bad_hdr, "VCOR", 1U, 0ULL, 0ULL);
+    write_raw_bytes(tmp_path, bad_hdr, sizeof(bad_hdr));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    pack_vbin_header(bad_hdr, "VCOR", 1U, 1000000ULL, 1000000ULL);
+    write_raw_bytes(tmp_path, bad_hdr, sizeof(bad_hdr));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    pack_vbin_header(bad_hdr, "VCOR", 1U, UINT64_MAX, 2ULL);
+    write_raw_bytes(tmp_path, bad_hdr, sizeof(bad_hdr));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    /* 5. Truncated mid-header (4, 12, and 23 bytes) */
+    const size_t mid_header_lens[3] = { 4U, 12U, 23U };
+    for (size_t i = 0; i < 3; i++) {
+        write_raw_bytes(tmp_path, good_buf, mid_header_lens[i]);
+        assert(vec_load(tmp_path) == NULL);
+        assert(remove(tmp_path) == 0);
+    }
+
+    /* 6. Truncated mid-vectors (header only = 24B, mid-float = 34B, missing last float = 68B) */
+    const size_t mid_vector_lens[3] = { 24U, 34U, 68U };
+    for (size_t i = 0; i < 3; i++) {
+        write_raw_bytes(tmp_path, good_buf, mid_vector_lens[i]);
+        assert(vec_load(tmp_path) == NULL);
+        assert(remove(tmp_path) == 0);
+    }
+
+    /* 7. Truncated mid-masks (all floats/no masks = 72B, mid-first-mask = 76B, missing 4B = 92B) */
+    const size_t mid_mask_lens[3] = { 72U, 76U, 92U };
+    for (size_t i = 0; i < 3; i++) {
+        write_raw_bytes(tmp_path, good_buf, mid_mask_lens[i]);
+        assert(vec_load(tmp_path) == NULL);
+        assert(remove(tmp_path) == 0);
+    }
+
+    /* 8. Trailing garbage bytes (valid payload + 1 extra byte, and empty header + 1 extra byte) */
+    uint8_t trailing_buf[97];
+    memcpy(trailing_buf, good_buf, sizeof(good_buf));
+    trailing_buf[96] = 0xAAU;
+    write_raw_bytes(tmp_path, trailing_buf, sizeof(trailing_buf));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+
+    uint8_t empty_trailing[25];
+    pack_vbin_header(empty_trailing, "VCOR", 1U, 4ULL, 0ULL);
+    empty_trailing[24] = 0x55U;
+    write_raw_bytes(tmp_path, empty_trailing, sizeof(empty_trailing));
+    assert(vec_load(tmp_path) == NULL);
+    assert(remove(tmp_path) == 0);
+}
+
 int main(void) {
     test_create_and_destroy();
     test_add_and_read();
     test_realloc_growth();
     test_accessor_bounds();
+    test_math_kernels_exact();
+    test_zero_vector_edge_cases();
+    test_bitmask_filtering();
+    test_search_boundary_cases();
+    test_vbin_round_trip();
+    test_vbin_empty_store();
+    test_vbin_errors_and_corruption();
 
-    printf("All Phase 1 VecCore tests passed!\n");
+    printf("All Phase 1, Phase 2 & Phase 3 VecCore tests passed!\n");
     return 0;
 }

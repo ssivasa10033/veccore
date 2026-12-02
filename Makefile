@@ -1,6 +1,6 @@
 CC      := clang
 CFLAGS  := -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Iinclude
-LDFLAGS := -fsanitize=address,undefined
+LDFLAGS := -fsanitize=address,undefined -lm
 
 BUILD_DIR  := build
 SHARED_LIB := libveccore.dylib
