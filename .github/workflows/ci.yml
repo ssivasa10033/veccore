@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install C toolchain and Valgrind
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc libc6-dev make valgrind
+
+      - name: Install dev dependencies (pytest + numpy)
+        run: python3 -m pip install -r requirements-dev.txt
+
+      - name: C11 unit tests under ASan + UBSan + LSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: make clean && make asan
+
+      - name: C11 unit tests under Valgrind Memcheck
+        run: make valgrind
+
+      - name: C11 unit tests under release optimization flags
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -Iinclude -O3 -march=native -fno-math-errno \
+            -o build/test_core_opt src/veccore.c tests/test_core.c -lm
+          ./build/test_core_opt
+
+      - name: Build shared library and verify .vbin C-FFI parity
+        run: |
+          make shared
+          python3 scripts/build_flavor_db.py --verify
+
+      - name: Run full Python FFI & CLI pytest suite (enforce 0 skips)
+        run: |
+          set -o pipefail
+          python3 -m pytest tests/test_python.py tests/test_phase5.py -v -rs | tee build/pytest.log
+          if grep -E "skipped|SKIPPED" build/pytest.log; then
+            echo "ERROR: Unexpected skipped tests detected in CI!"
+            exit 1
+          fi
+
+      - name: Verify C example under ASan + UBSan + LSan and Valgrind
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          mkdir -p build
+          gcc -std=c11 -Wall -Wextra -Werror -Iinclude -g -fsanitize=address,undefined \
+            -o build/basic_c_usage_asan src/veccore.c examples/basic_c_usage.c \
+            -fsanitize=address,undefined -lm
+          ./build/basic_c_usage_asan
+          gcc -std=c11 -Wall -Wextra -Werror -Iinclude -g -O1 \
+            -o build/basic_c_usage_vg src/veccore.c examples/basic_c_usage.c -lm
+          valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all \
+            --error-exitcode=1 ./build/basic_c_usage_vg
+
+      - name: Run all multi-domain examples and CLI smoke test
+        run: |
+          make examples
+          python3 python/cli.py blend sri_lankan_tamil brazilian --top-k 5

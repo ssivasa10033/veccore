@@ -10,6 +10,7 @@ BUILD_DIR     := build
 CORE_SRCS     := src/veccore.c
 TEST_SRCS     := tests/test_core.c
 BENCH_SRCS    := benchmarks/bench_core.c
+EXAMPLE_SRCS  := examples/basic_c_usage.c
 
 ifeq ($(TARGET_OS),Darwin)
   CC             ?= clang
@@ -22,6 +23,7 @@ ifeq ($(TARGET_OS),Darwin)
   ASAN_LDFLAGS   := -fsanitize=address,undefined -lm
   TEST_BIN       := $(BUILD_DIR)/test_core
   BENCH_BIN      := $(BUILD_DIR)/bench_core
+  EXAMPLE_BIN    := $(BUILD_DIR)/basic_c_usage
   VEC_INFO_FLAGS := -Rpass=loop-vectorize -Rpass=slp-vectorize
 else ifeq ($(TARGET_OS),Windows)
   CC             ?= gcc
@@ -34,6 +36,7 @@ else ifeq ($(TARGET_OS),Windows)
   ASAN_LDFLAGS   := -lm
   TEST_BIN       := $(BUILD_DIR)/test_core.exe
   BENCH_BIN      := $(BUILD_DIR)/bench_core.exe
+  EXAMPLE_BIN    := $(BUILD_DIR)/basic_c_usage.exe
   VEC_INFO_FLAGS := -fopt-info-vec-optimized
 else
   CC             ?= gcc
@@ -46,10 +49,11 @@ else
   ASAN_LDFLAGS   := -fsanitize=address,undefined -lm
   TEST_BIN       := $(BUILD_DIR)/test_core
   BENCH_BIN      := $(BUILD_DIR)/bench_core
+  EXAMPLE_BIN    := $(BUILD_DIR)/basic_c_usage
   VEC_INFO_FLAGS := -fopt-info-vec-optimized
 endif
 
-.PHONY: all shared test asan valgrind test-python build-data bench-c bench bench-simd clean
+.PHONY: all shared test asan valgrind test-python build-data examples bench-c bench bench-simd clean
 
 all: shared
 
@@ -67,6 +71,9 @@ $(TEST_BIN): $(CORE_SRCS) $(TEST_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
 $(BENCH_BIN): $(CORE_SRCS) $(BENCH_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
 	$(CC) $(COMMON_CFLAGS) $(RELEASE_OPT) -o $@ $(CORE_SRCS) $(BENCH_SRCS) $(SHARED_LDFLAGS)
 
+$(EXAMPLE_BIN): $(CORE_SRCS) $(EXAMPLE_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
+	$(CC) $(COMMON_CFLAGS) $(RELEASE_OPT) -o $@ $(CORE_SRCS) $(EXAMPLE_SRCS) $(SHARED_LDFLAGS)
+
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
@@ -81,6 +88,13 @@ test-python: $(SHARED_LIB)
 
 build-data:
 	$(PYTHON) scripts/build_flavor_db.py
+
+examples: $(SHARED_LIB) $(EXAMPLE_BIN)
+	./$(EXAMPLE_BIN)
+	@echo ""
+	$(PYTHON) examples/movie_blender.py
+	@echo ""
+	$(PYTHON) examples/mini_rag_search.py
 
 bench-c: $(BENCH_BIN)
 	./$(BENCH_BIN)

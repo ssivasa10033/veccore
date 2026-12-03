@@ -2,6 +2,7 @@
 
 **A zero-dependency C11 in-memory vector search engine with a zero-copy Python `ctypes` FFI—achieving 249x–398x speedups over pure Python and up to 3.55x faster latency than single-threaded NumPy on L2 and 64-bit bitmask-filtered queries.**
 
+[![CI](https://github.com/ssivasa10033/veccore/actions/workflows/ci.yml/badge.svg)](https://github.com/ssivasa10033/veccore/actions/workflows/ci.yml)
 ![C11](https://img.shields.io/badge/C-C11%20Zero%20Deps-blue)
 ![Python](https://img.shields.io/badge/Python-3.10%2B%20ctypes%20FFI-3776AB)
 ![Memory Safety](https://img.shields.io/badge/Memory-ASan%20%2B%20UBSan%20%2B%20Valgrind%200%20Leaks-brightgreen)
@@ -28,6 +29,8 @@ To discover **"bridge" items** connecting two concepts, `vec_blend()` computes a
 ## Benchmarks
 
 > **Environment:** `Linux 6.18.58 (x86_64, Docker Desktop / WSL2)`, `AMD Ryzen 9 5900X` (`avx2, fma`), `GCC 14.2.0` (`-O3 -march=native -fno-math-errno`), `Python 3.11.18`, `NumPy 2.4.6` (`OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` pinned prior to import for apples-to-apples single-core comparison), `dim=64`, `top_k=10`. All engines are verified for Top-K ID and `float32` score parity prior to timing.
+
+![VecCore C11 vs. NumPy 1T and Pure Python Benchmark Comparison](docs/charts/benchmark_comparison.png)
 
 ### Unfiltered Cosine Similarity Top-10 (`64D`)
 
@@ -58,6 +61,8 @@ To discover **"bridge" items** connecting two concepts, `vec_blend()` computes a
 
 ### SIMD & Compiler Optimization Scaling (`50,000 × 64D`, Native C11)
 
+![VecCore SIMD and Compiler Optimization Scaling](docs/charts/simd_scaling.png)
+
 | Build Flags | Cosine Unfiltered | Cosine QPS | Cosine Filtered (~10%) | L2 Unfiltered | Dot Unfiltered |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `-O0` | 12.314 ms | 81 | 1.239 ms | 7.735 ms | 6.877 ms |
@@ -71,6 +76,7 @@ To discover **"bridge" items** connecting two concepts, `vec_blend()` computes a
 - **Why OpenBLAS SGEMV leads unfiltered Cosine & Dot at 50k:** NumPy delegates `X @ q` to hand-tuned OpenBLAS assembly SGEMV (and reuses precomputed row norms for Cosine), whereas VecCore runs portable pure C11 without storing auxiliary norm tables.
 - **Strict IEEE-754 SIMD via loop fission (no `-ffast-math`):** To keep `isfinite()`, `NaN`, and `Inf` validation intact, VecCore avoids `-ffast-math` and instead accumulates into 8 independent `float32` lanes (`dot_kernel`, `l2_sq_kernel`). Profiling `-O3` assembly caught a GCC 14 register-spilling regression when accumulating `dot` and `norm_b_sq` simultaneously; loop-fissioning Cosine into two `dot_kernel` passes (second pass hits L1 cache) cut 50k Cosine latency **4.2x** (`2.788 ms → 0.666 ms`) with verified 32-byte AVX2 vectorization (`-fopt-info-vec-optimized`).
 - **FFI boundary overhead:** Comparing native C `vec_search` (`0.015 / 0.140 / 0.676 ms` at `1k / 10k / 50k`) against Python `ctypes` FFI (`0.026 / 0.150 / 0.738 ms`) isolates Python FFI overhead to **~10–11 µs per query** (<10% at scale).
+- **Regenerating charts:** Install `matplotlib` (`pip install matplotlib`) and run `python3 scripts/plot_benchmarks.py` (optionally passing `--json` from `benchmarks/bench_search.py --json`).
 
 ---
 
@@ -273,6 +279,20 @@ Because `VecCore` is completely domain-agnostic (arbitrary `dim`, dense `float32
 | **E-Commerce Filtered Search** | Product / visual catalog embeddings | In-stock, Prime/express shipping, category, dietary/allergen flags | **1.13x–2.48x faster** than single-threaded NumPy on filtered queries by skipping ~90% of float math without copying matrices. |
 | **L2 Anomaly & Drift Detection** | Sensor telemetry, log, or feature embeddings | Environment, region, device-class, or severity bit flags | Fused L2 scan + deferred `sqrtf()` runs **3.55x faster** than single-threaded NumPy for nearest-centroid distance checks. |
 
+### Runnable Multi-Domain Examples (`examples/`)
+
+Every example runs with **zero external runtime dependencies** (pure C11 + Python stdlib) after `make shared`:
+
+```bash
+make examples                                                                  # Build & run all 3 examples
+python3 examples/movie_blender.py --movie-a the_matrix --movie-b inception --require SCIFI --exclude HORROR
+python3 examples/mini_rag_search.py --query "api auth token rate limit" --require PUBLIC,API --exclude DEPRECATED
+```
+
+- [`examples/basic_c_usage.c`](examples/basic_c_usage.c): Compact pure-C11 embed example (`vec_create`, `vec_add`, `vec_blend`, filtered `vec_search`, `.vbin` `vec_save`/`vec_load`, `vec_destroy`; verified under ASan + Valgrind).
+- [`examples/movie_blender.py`](examples/movie_blender.py): Blends two movies in an 8-D Film-DNA space via `VecStore.blend()` + 64-bit genre/content bitmask filtering.
+- [`examples/mini_rag_search.py`](examples/mini_rag_search.py): Local semantic FAQ/doc retrieval using stdlib 128-D feature-hashing embeddings + 64-bit ACL/scope filtering (`PUBLIC`/`INTERNAL`/`API`/`RUNBOOK`, excluding `DEPRECATED`) with microsecond latency reporting.
+
 ---
 
 ## API Reference
@@ -369,10 +389,13 @@ $ python3 -m pytest tests/test_python.py tests/test_phase5.py -v
 
 ```text
 veccore/
-├── Makefile                    # Targets: shared, test, asan, valgrind, build-data, bench, bench-simd, clean
+├── .github/workflows/
+│   └── ci.yml                  # GitHub Actions CI (ASan, Valgrind, -O3, pytest, examples)
+├── Makefile                    # Targets: shared, test, asan, valgrind, build-data, examples, bench, bench-simd, clean
 ├── LICENSE                     # MIT License
 ├── README.md                   # Project overview, benchmarks, architecture, API, verification
 ├── requirements-dev.txt        # Optional test/benchmark deps (pytest, numpy); runtime is zero-dep
+├── docs/charts/                # High-DPI dark-mode benchmark & SIMD scaling PNG charts
 ├── include/
 │   └── veccore.h               # Public C11 API (opaque VecStore*, VECCORE_API exports)
 ├── src/
@@ -380,8 +403,13 @@ veccore/
 ├── python/
 │   ├── veccore.py              # Zero-copy ctypes FFI wrapper (VecStore / VectorEngine)
 │   └── cli.py                  # Interactive & one-shot Cuisine & Flavor Genetics CLI
+├── examples/
+│   ├── basic_c_usage.c         # Minimal pure-C11 embed & .vbin round-trip example
+│   ├── movie_blender.py        # Multi-domain movie blending + bitmask filtering demo
+│   └── mini_rag_search.py      # Zero-dep local semantic doc search with ACL bitmasks
 ├── scripts/
-│   └── build_flavor_db.py      # Validating JSON -> .vbin v1 + .meta.json compiler (--verify)
+│   ├── build_flavor_db.py      # Validating JSON -> .vbin v1 + .meta.json compiler (--verify)
+│   └── plot_benchmarks.py      # Matplotlib dark-mode chart generator for docs/charts/
 ├── benchmarks/
 │   ├── bench_core.c            # Native C11 microbenchmark & -O0/-O2/-O3 SIMD scaling harness
 │   └── bench_search.py         # Pure Python vs. NumPy vs. VecCore C11 FFI benchmark suite
