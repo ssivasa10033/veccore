@@ -16,7 +16,7 @@ if str(PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(PYTHON_DIR))
 
 import veccore  # noqa: E402
-from veccore import Metric, SearchResult, VecStore, load_library  # noqa: E402
+from veccore import Metric, SearchResult, VecStore, VectorEngine, load_library  # noqa: E402
 
 try:
     import numpy as np
@@ -47,6 +47,7 @@ class TestCtypesABI(unittest.TestCase):
             "vec_cosine_similarity": ctypes.c_float,
             "vec_euclidean_distance": ctypes.c_float,
             "vec_search": ctypes.c_size_t,
+            "vec_blend": ctypes.c_int,
         }
         for fn_name, expected_restype in expected_restypes.items():
             fn = getattr(lib, fn_name)
@@ -210,6 +211,82 @@ class TestAddAndSearch(unittest.TestCase):
                 excluded_mask=SPICY,
             )
             self.assertEqual(hits, [])
+
+
+class TestBlend(unittest.TestCase):
+    """Verify C vec_blend FFI wrapper, validation, and VectorEngine alias."""
+
+    def test_vector_engine_alias(self) -> None:
+        self.assertIs(VectorEngine, VecStore)
+
+    def test_blend_midpoint_endpoints_and_search(self) -> None:
+        CUISINE = 1 << 0
+        INGREDIENT = 1 << 1
+
+        with VecStore(dim=4) as store:
+            id_a = store.add([1.0, 0.0, 0.8, 0.2], bitmask=CUISINE)
+            id_b = store.add([0.0, 1.0, 0.2, 0.8], bitmask=CUISINE)
+            id_bridge = store.add([0.5, 0.5, 0.5, 0.5], bitmask=INGREDIENT)
+            store.add([0.0, 0.0, 0.0, 1.0], bitmask=INGREDIENT)
+
+            # Default 50/50 midpoint
+            mid = store.blend(id_a, id_b)
+            for got, exp in zip(mid, [0.5, 0.5, 0.5, 0.5]):
+                self.assertAlmostEqual(got, exp, places=5)
+
+            # Endpoints: 1.0 -> vec[id_a], 0.0 -> vec[id_b]
+            for got, exp in zip(store.blend(id_a, id_b, weight_a=1.0), [1.0, 0.0, 0.8, 0.2]):
+                self.assertAlmostEqual(got, exp, places=5)
+            for got, exp in zip(store.blend(id_a, id_b, weight_a=0.0), [0.0, 1.0, 0.2, 0.8]):
+                self.assertAlmostEqual(got, exp, places=5)
+
+            # Asymmetric weight
+            asym = store.blend(id_a, id_b, weight_a=0.25)
+            for got, exp in zip(asym, [0.25, 0.75, 0.35, 0.65]):
+                self.assertAlmostEqual(got, exp, places=5)
+
+            # Self-blend
+            for got, exp in zip(store.blend(id_a, id_a, weight_a=0.33), [1.0, 0.0, 0.8, 0.2]):
+                self.assertAlmostEqual(got, exp, places=5)
+
+            # End-to-end blend -> filtered search surfaces bridge ingredient at rank #1
+            hits = store.search(mid, top_k=2, metric=Metric.COSINE, required_mask=INGREDIENT)
+            self.assertEqual(hits[0].id, id_bridge)
+            self.assertAlmostEqual(hits[0].score, 1.0, places=5)
+
+    def test_blend_validation_and_edge_cases(self) -> None:
+        with VecStore(dim=3) as store:
+            store.add([1.0, 0.0, 0.0])
+            store.add([0.0, 1.0, 0.0])
+
+            # Out-of-bounds IDs
+            with self.assertRaises(IndexError):
+                store.blend(-1, 0)
+            with self.assertRaises(IndexError):
+                store.blend(0, 2)
+            with self.assertRaises(IndexError):
+                store.blend(99, 0)
+
+            # Invalid ID types
+            with self.assertRaises(TypeError):
+                store.blend(True, 0)  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                store.blend(0, "1")  # type: ignore[arg-type]
+
+            # Out-of-range and non-finite weights
+            for bad_weight in (-0.001, 1.001, -1.0, 2.0, float("nan"), float("inf"), float("-inf")):
+                with self.assertRaises(ValueError):
+                    store.blend(0, 1, weight_a=bad_weight)
+
+            # Invalid weight types
+            with self.assertRaises(TypeError):
+                store.blend(0, 1, weight_a=True)  # type: ignore[arg-type]
+            with self.assertRaises(TypeError):
+                store.blend(0, 1, weight_a="0.5")  # type: ignore[arg-type]
+
+        # Use after close
+        with self.assertRaises(ValueError):
+            store.blend(0, 1)
 
 
 class TestBinaryIO(unittest.TestCase):

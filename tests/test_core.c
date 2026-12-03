@@ -778,6 +778,84 @@ static void test_vbin_errors_and_corruption(void) {
     assert(remove(tmp_path) == 0);
 }
 
+static void test_vec_blend(void) {
+    const float eps = 1e-5f;
+    float out[4]    = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    /* NULL and empty-store argument validation */
+    assert(vec_blend(NULL, 0, 0, 0.5f, out) == -1);
+
+    VecStore* empty = vec_create(4, 4);
+    assert(empty != NULL);
+    assert(vec_blend(empty, 0, 0, 0.5f, out) == -1);
+    vec_destroy(empty);
+
+    VecStore* store = vec_create(4, 4);
+    assert(store != NULL);
+
+    const float a[4]      = { 1.0f, 0.0f, 0.8f, 0.2f }; /* id 0 */
+    const float b[4]      = { 0.0f, 1.0f, 0.2f, 0.8f }; /* id 1 */
+    const float bridge[4] = { 0.5f, 0.5f, 0.5f, 0.5f }; /* id 2 (exact midpoint) */
+    const float far[4]    = { 0.0f, 0.0f, 0.0f, 1.0f }; /* id 3 */
+
+    assert(vec_add(store, a, 1ULL << 0) == 0);
+    assert(vec_add(store, b, 1ULL << 0) == 0);
+    assert(vec_add(store, bridge, 1ULL << 1) == 0);
+    assert(vec_add(store, far, 1ULL << 1) == 0);
+
+    /* NULL out_vector, out-of-bounds IDs, and invalid weights (NaN, +/-Inf, <0, >1) */
+    assert(vec_blend(store, 0, 1, 0.5f, NULL) == -1);
+    assert(vec_blend(store, 4, 1, 0.5f, out) == -1);
+    assert(vec_blend(store, 0, 4, 0.5f, out) == -1);
+    assert(vec_blend(store, UINT32_MAX, 0, 0.5f, out) == -1);
+    assert(vec_blend(store, 0, 1, -0.0001f, out) == -1);
+    assert(vec_blend(store, 0, 1, 1.0001f, out) == -1);
+    assert(vec_blend(store, 0, 1, -1.0f, out) == -1);
+    assert(vec_blend(store, 0, 1, 2.0f, out) == -1);
+    assert(vec_blend(store, 0, 1, (float)NAN, out) == -1);
+    assert(vec_blend(store, 0, 1, (float)INFINITY, out) == -1);
+    assert(vec_blend(store, 0, 1, -(float)INFINITY, out) == -1);
+
+    /* Exact midpoint (weight_a = 0.5f) */
+    assert(vec_blend(store, 0, 1, 0.5f, out) == 0);
+    for (size_t j = 0; j < 4; j++) {
+        assert(approx_equal(out[j], 0.5f, eps));
+    }
+
+    /* Endpoints: weight_a = 1.0f -> a, weight_a = 0.0f -> b */
+    assert(vec_blend(store, 0, 1, 1.0f, out) == 0);
+    for (size_t j = 0; j < 4; j++) {
+        assert(approx_equal(out[j], a[j], eps));
+    }
+    assert(vec_blend(store, 0, 1, 0.0f, out) == 0);
+    for (size_t j = 0; j < 4; j++) {
+        assert(approx_equal(out[j], b[j], eps));
+    }
+
+    /* Asymmetric weight_a = 0.25f -> 0.25*a + 0.75*b */
+    assert(vec_blend(store, 0, 1, 0.25f, out) == 0);
+    assert(approx_equal(out[0], 0.25f, eps));
+    assert(approx_equal(out[1], 0.75f, eps));
+    assert(approx_equal(out[2], 0.35f, eps));
+    assert(approx_equal(out[3], 0.65f, eps));
+
+    /* Self-blend preserves vector exactly */
+    assert(vec_blend(store, 0, 0, 0.37f, out) == 0);
+    for (size_t j = 0; j < 4; j++) {
+        assert(approx_equal(out[j], a[j], eps));
+    }
+
+    /* End-to-end blend -> filtered search finds the bridge ingredient (bit 1) at rank #1 */
+    assert(vec_blend(store, 0, 1, 0.5f, out) == 0);
+    SearchResult hits[2];
+    size_t n = vec_search(store, out, 1ULL << 1, 0ULL, METRIC_COSINE, 2, hits);
+    assert(n == 2);
+    assert(hits[0].id == 2 && approx_equal(hits[0].score, 1.0f, eps));
+    assert(hits[1].id == 3);
+
+    vec_destroy(store);
+}
+
 int main(void) {
     test_create_and_destroy();
     test_add_and_read();
@@ -790,6 +868,7 @@ int main(void) {
     test_vbin_round_trip();
     test_vbin_empty_store();
     test_vbin_errors_and_corruption();
+    test_vec_blend();
 
     printf("All Phase 1, Phase 2 & Phase 3 VecCore tests passed!\n");
     return 0;

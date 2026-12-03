@@ -580,3 +580,32 @@ size_t vec_search(
 
     return found;
 }
+
+/* ---- Vector Arithmetic ---- */
+
+int vec_blend(
+    const VecStore* store,
+    uint32_t        id_a,
+    uint32_t        id_b,
+    float           weight_a,
+    float*          out_vector
+) {
+    if (store == NULL || out_vector == NULL) {
+        return -1;
+    }
+    if ((size_t)id_a >= store->count || (size_t)id_b >= store->count) {
+        return -1;
+    }
+    if (!isfinite(weight_a) || weight_a < 0.0f || weight_a > 1.0f) {
+        return -1;
+    }
+
+    const float* vec_a    = &store->data[(size_t)id_a * store->dim];
+    const float* vec_b    = &store->data[(size_t)id_b * store->dim];
+    const float  weight_b = 1.0f - weight_a;
+
+    for (size_t j = 0; j < store->dim; j++) {
+        out_vector[j] = weight_a * vec_a[j] + weight_b * vec_b[j];
+    }
+    return 0;
+}

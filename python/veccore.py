@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import math
 import os
 import sys
 from enum import IntEnum
@@ -22,6 +23,7 @@ __all__ = [
     "Metric",
     "SearchResult",
     "VecStore",
+    "VectorEngine",
     "load_library",
 ]
 
@@ -165,6 +167,16 @@ def _configure_library_bindings(lib: ctypes.CDLL) -> ctypes.CDLL:
         _SEARCH_RESULT_PTR,
     ]
     lib.vec_search.restype = ctypes.c_size_t
+
+    # Vector arithmetic
+    lib.vec_blend.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_float,
+        _FLOAT_PTR,
+    ]
+    lib.vec_blend.restype = ctypes.c_int
 
     return lib
 
@@ -439,6 +451,37 @@ class VecStore:
             for i in range(found)
         ]
 
+    def blend(self, id_a: int, id_b: int, weight_a: float = 0.5) -> list[float]:
+        """Compute weighted convex linear blend of vectors `id_a` and `id_b`.
+
+        Computes `weight_a * vec[id_a] + (1.0 - weight_a) * vec[id_b]` inside C.
+        Requires finite `weight_a` in [0.0, 1.0].
+        """
+        ptr, lib = self._require_open()
+        idx_a = _validate_non_bool_int(id_a, "id_a")
+        idx_b = _validate_non_bool_int(id_b, "id_b")
+
+        current_count = int(lib.vec_count(ptr))
+        if idx_a < 0 or idx_a >= current_count:
+            raise IndexError(f"Vector index id_a={idx_a} out of range (count={current_count})")
+        if idx_b < 0 or idx_b >= current_count:
+            raise IndexError(f"Vector index id_b={idx_b} out of range (count={current_count})")
+
+        if isinstance(weight_a, bool) or not isinstance(weight_a, (int, float)):
+            raise TypeError(f"weight_a must be a float, got {type(weight_a).__name__}")
+        w = float(weight_a)
+        if not math.isfinite(w) or w < 0.0 or w > 1.0:
+            raise ValueError(f"weight_a must be a finite float in [0.0, 1.0], got {weight_a!r}")
+
+        expected_dim = int(lib.vec_dim(ptr))
+        out_buf = (ctypes.c_float * expected_dim)()
+        rc = lib.vec_blend(ptr, idx_a, idx_b, w, out_buf)
+        if rc != 0:
+            raise RuntimeError(
+                f"vec_blend failed for id_a={idx_a}, id_b={idx_b}, weight_a={w}"
+            )
+        return [float(out_buf[j]) for j in range(expected_dim)]
+
     def save(self, path: str | os.PathLike[str]) -> None:
         """Serialize the store to a `.vbin` binary file at `path`."""
         ptr, lib = self._require_open()
@@ -475,3 +518,7 @@ class VecStore:
                 f"Failed to load VecStore from {fs_path!r}: invalid or corrupted .vbin file"
             )
         return cls._from_ptr(ptr, lib)
+
+
+# Backwards-friendly PRD alias
+VectorEngine = VecStore
