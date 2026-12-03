@@ -11,6 +11,20 @@
 
 ---
 
+## How VecCore Works
+
+Every indexed item is stored as two tiny, flat pieces of data: a **dense vector** of `float32` numbers (a numeric fingerprint—for example, a 16-D "Flavor DNA" where `Sri Lankan Tamil` scores `pungent_heat=0.92`, `warm_spice=0.90`, `smoky_roasted=0.78`) and a **64-bit `uint64_t` bitmask** packing up to 64 boolean tags (such as `VEGAN`, `LINALOOL`, or `CONTAINS_NUTS`).
+
+When you run a query, `vec_search()` executes a tight three-stage pipeline directly in C11:
+
+1. **Bitmask Gatekeeper:** Evaluates `(mask & req) == req && (mask & exc) == 0` in 2 bitwise CPU instructions, skipping non-matching candidates *before* any floating-point math runs.
+2. **Similarity Judge:** Scores surviving vectors across contiguous RAM using **Cosine** (angle/ratio), **Euclidean L2** (absolute distance), or **Dot Product** via 8-lane SIMD-friendly kernels.
+3. **Bounded Top-K Leaderboard:** Maintains only the best `K` hits in a fixed-size in-place heap (zero per-query `malloc()`), then heapsorts the winners into descending relevance order.
+
+To discover **"bridge" items** connecting two concepts, `vec_blend()` computes a convex midpoint in C (`weight_a * A + (1 - weight_a) * B`) and feeds that blended vector straight into `vec_search()`—surfacing ingredients or items that naturally link both profiles.
+
+---
+
 ## Benchmarks
 
 > **Environment:** `Linux 6.18.58 (x86_64, Docker Desktop / WSL2)`, `AMD Ryzen 9 5900X` (`avx2, fma`), `GCC 14.2.0` (`-O3 -march=native -fno-math-errno`), `Python 3.11.18`, `NumPy 2.4.6` (`OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` pinned prior to import for apples-to-apples single-core comparison), `dim=64`, `top_k=10`. All engines are verified for Top-K ID and `float32` score parity prior to timing.
@@ -125,11 +139,24 @@ make clean                                              # Remove build/ and shar
 
 On Windows with MinGW-w64 (`gcc` + `make` in MSYS2 / Git Bash), `Makefile` auto-detects `OS=Windows_NT` and compiles `veccore.dll` with `-DVECCORE_BUILDING_DLL`.
 
-To run the full Linux ASan + Valgrind + `pytest` + benchmark sweep from any OS (including Windows without a local C compiler) using Docker:
+> **Shell path note:** Use `$(pwd)` in bash/zsh/macOS, or replace `$(pwd)` with `${PWD}` in Windows PowerShell.
+
+**Quick-Try Interactive CLI in Docker** *(zero `pip install` needed—pure C11 + Python stdlib)*:
+
+```bash
+docker run --rm -it -v "$(pwd):/work" -w /work python:3.11-slim bash -c '
+  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gcc libc6-dev make >/dev/null &&
+  make shared &&
+  python3 scripts/build_flavor_db.py --verify &&
+  python3 python/cli.py
+'
+```
+
+**Full Verification & Benchmark Sweep in Docker** *(ASan + Valgrind + `pytest` + SIMD & Python/NumPy benchmarks)*:
 
 ```bash
 docker run --rm --cap-add=SYS_PTRACE -v "$(pwd):/work" -w /work python:3.11-slim bash -c '
-  apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev make valgrind >/dev/null &&
+  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gcc libc6-dev make valgrind >/dev/null &&
   pip install -q --no-cache-dir -r requirements-dev.txt &&
   ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 make asan &&
   make valgrind &&
@@ -146,7 +173,34 @@ docker run --rm --cap-add=SYS_PTRACE -v "$(pwd):/work" -w /work python:3.11-slim
 
 ## Cuisine & Flavor Genetics CLI Demo
 
-The flagship demo indexes 14 world cuisines and 48 culinary ingredients across 16 sensory axes and 36 64-bit tags (sensory traits, aroma compounds like `LINALOOL`/`EUGENOL`/`CURCUMIN`, and dietary/allergen flags like `VEGAN`, `CONTAINS_NUTS`, `ALLIUM`).
+The flagship demo indexes 14 world cuisines and 48 culinary ingredients across 16 sensory axes and 36 64-bit tags (sensory traits, aroma compounds like `LINALOOL`/`EUGENOL`/`CURCUMIN`, and dietary/allergen flags like `VEGAN`, `CONTAINS_NUTS`, `ALLIUM`). Run `python3 python/cli.py` for the interactive `veccore>` REPL, or pass any command directly for one-shot execution (supports fuzzy `"Did you mean...?"` suggestions on typos, plus comma-separated or repeatable `--require`/`--exclude` flags).
+
+### CLI Command Reference
+
+| Command | Key Flags & Defaults | Description |
+| :--- | :--- | :--- |
+| `search <item>` | `--top-k`/`-k N` (`5`), `--metric`/`-m cosine\|euclidean\|dot` (`cosine`), `--require`/`-r TAG,...`, `--exclude`/`-x TAG,...`, `--only ingredients\|cuisines\|all` (`all`), `--include-self` | Find nearest neighbors in 16-D flavor space with 64-bit bitmask pre-filtering. |
+| `blend <item_a> <item_b>` | `--weight`/`-w W` (`0.5`), `--top-k`/`-k N` (`5`), `--metric`/`-m`, `--require`/`-r`, `--exclude`/`-x`, `--include-cuisines` | Compute C-accelerated convex fusion `W*A + (1-W)*B` and find bridge ingredients (pass `--include-cuisines` to include cuisines). |
+| `filter` | `--require TAG,...`, `--exclude TAG,...`, `--limit N` (`20`) | Inspect all items matching a 64-bit required/excluded bitmask query. |
+| `info <item>` | *(none)* | Display an item's region, notes, 64-bit hex bitmask, active tags, and 16-D ASCII flavor bar chart. |
+| `list` | `--category cuisine\|ingredient`, `--tag TAG` | List indexed cuisines and ingredients (optionally filtered by category or tag). |
+| `tags` | *(none)* | Print all 36 grouped bit flags (`Category`, `Sensory`, `Compounds`, `Dietary Allergens`) with bit position and hex mask. |
+
+*Interactive REPL session example (`help`, `quit`/`exit` to leave; optional top-level `--db`, `--meta`, `--lib-path` flags):*
+
+```text
+$ python3 python/cli.py
+VecCore Flavor Genetics CLI — Loaded 62 vectors (16D) in C11 engine.
+Type 'help' for commands, 'blend sri_lankan_tamil brazilian' to try fusion search, or 'quit' to exit.
+
+veccore> list --category cuisine
+veccore> tags
+veccore> blend sri_lankan_tamil brazilian --weight 0.7 --exclude CONTAINS_NUTS --top-k 5
+veccore> search turmeric --metric euclidean --only ingredients --top-k 5
+veccore> quit
+```
+
+### Sample Output
 
 **1. C-Accelerated Cuisine Fusion Blend (`vec_blend` → `vec_search`):**
 
@@ -205,6 +259,19 @@ Tags   : CUISINE, SPICY, SOUR, AROMATIC, CREAMY, SMOKY, CAPSAICIN, CURCUMIN, EUG
   fruity_tropical  [#############...........] 0.55
   cooling_minty    [##......................] 0.10
 ```
+
+---
+
+## Beyond Cuisine: Real-World Use Cases
+
+Because `VecCore` is completely domain-agnostic (arbitrary `dim`, dense `float32`, 64-bit bitmasks, `.vbin` binary persistence), the exact same C11 engine and Python FFI drop into real production workloads:
+
+| Use Case | Vectors (`float*`) | 64-Bit Bitmasks (`uint64_t`) | VecCore Advantage |
+| :--- | :--- | :--- | :--- |
+| **Local RAG & Document Search** | Sentence / chunk embeddings (`384D`–`1536D`) | Tenant ACLs, document type, language, freshness flags | Sub-millisecond pre-filtered retrieval with zero external DB daemon and millisecond `.vbin` cold starts. |
+| **Recommendation Blending** | User, track, movie, or article embeddings | Explicit-content exclusions, region licensing, format flags | `vec_blend()` computes weighted midpoints between two tastes/items to surface cross-genre "bridge" recommendations. |
+| **E-Commerce Filtered Search** | Product / visual catalog embeddings | In-stock, Prime/express shipping, category, dietary/allergen flags | **1.13x–2.48x faster** than single-threaded NumPy on filtered queries by skipping ~90% of float math without copying matrices. |
+| **L2 Anomaly & Drift Detection** | Sensor telemetry, log, or feature embeddings | Environment, region, device-class, or severity bit flags | Fused L2 scan + deferred `sqrtf()` runs **3.55x faster** than single-threaded NumPy for nearest-centroid distance checks. |
 
 ---
 
