@@ -371,43 +371,76 @@ fail:
     return NULL;
 }
 
-/* ---- Similarity & Distance Kernels ---- */
+/* ---- Similarity & Distance Kernels (8-Lane IEEE-754 Safe SIMD Kernels) ---- */
 
-float vec_dot_product(const float* a, const float* b, size_t dim) {
-    if (a == NULL || b == NULL || dim == 0) {
-        return 0.0f;
+/*
+ * Internal read-only `restrict` kernels accumulate into 8 independent float32
+ * lanes. Because each lane preserves strict IEEE-754 summation order without
+ * reassociating across lanes, GCC/Clang's SLP vectorizer emits native SIMD
+ * (AVX2/SSE/NEON) FMA instructions under `-O3 -march=native -fno-math-errno`
+ * without requiring `-ffast-math` (keeping NaN/Inf/isfinite() intact).
+ */
+static float dot_kernel(const float* restrict a, const float* restrict b, size_t dim) {
+    float  acc[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    size_t j      = 0;
+
+    for (; j + 7U < dim; j += 8U) {
+        for (size_t lane = 0; lane < 8U; lane++) {
+            acc[lane] += a[j + lane] * b[j + lane];
+        }
     }
 
-    float sum = 0.0f;
-    for (size_t j = 0; j < dim; j++) {
+    float sum = ((acc[0] + acc[1]) + (acc[2] + acc[3]))
+              + ((acc[4] + acc[5]) + (acc[6] + acc[7]));
+    for (; j < dim; j++) {
         sum += a[j] * b[j];
     }
     return sum;
 }
 
-float vec_cosine_similarity(const float* a, const float* b, size_t dim) {
-    if (a == NULL || b == NULL || dim == 0) {
+static float l2_sq_kernel(const float* restrict a, const float* restrict b, size_t dim) {
+    float  acc[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    size_t j      = 0;
+
+    for (; j + 7U < dim; j += 8U) {
+        for (size_t lane = 0; lane < 8U; lane++) {
+            float diff = a[j + lane] - b[j + lane];
+            acc[lane] += diff * diff;
+        }
+    }
+
+    float sum_sq = ((acc[0] + acc[1]) + (acc[2] + acc[3]))
+                 + ((acc[4] + acc[5]) + (acc[6] + acc[7]));
+    for (; j < dim; j++) {
+        float diff = a[j] - b[j];
+        sum_sq += diff * diff;
+    }
+    return sum_sq;
+}
+
+static float cosine_with_query_norm_kernel(
+    const float* restrict query,
+    const float* restrict candidate,
+    size_t                dim,
+    float                 query_norm
+) {
+    if (query_norm == 0.0f) {
         return 0.0f;
     }
 
-    /* Single pass computes dot product and both squared norms for cache locality. */
-    float dot       = 0.0f;
-    float norm_a_sq = 0.0f;
-    float norm_b_sq = 0.0f;
-    for (size_t j = 0; j < dim; j++) {
-        float aj = a[j];
-        float bj = b[j];
-        dot       += aj * bj;
-        norm_a_sq += aj * aj;
-        norm_b_sq += bj * bj;
-    }
+    /*
+     * Loop-fissioned two-pass design: calling dot_kernel() separately for (query . candidate)
+     * and (candidate . candidate) keeps each 8-lane reduction within available SIMD registers
+     * without spilling to stack, while `candidate` stays hot in L1 cache for the second pass.
+     */
+    float dot       = dot_kernel(query, candidate, dim);
+    float norm_b_sq = dot_kernel(candidate, candidate, dim);
 
-    if (norm_a_sq == 0.0f || norm_b_sq == 0.0f) {
+    if (norm_b_sq == 0.0f) {
         return 0.0f;
     }
 
-    /* Take sqrtf before multiplying to reduce risk of intermediate squared overflow. */
-    float denom = sqrtf(norm_a_sq) * sqrtf(norm_b_sq);
+    float denom = query_norm * sqrtf(norm_b_sq);
     if (denom == 0.0f) {
         return 0.0f;
     }
@@ -421,17 +454,58 @@ float vec_cosine_similarity(const float* a, const float* b, size_t dim) {
     return sim;
 }
 
-float vec_euclidean_distance(const float* a, const float* b, size_t dim) {
+static float dot_search_kernel(
+    const float* restrict query,
+    const float* restrict candidate,
+    size_t                dim,
+    float                 query_norm
+) {
+    (void)query_norm;
+    return dot_kernel(query, candidate, dim);
+}
+
+static float l2_sq_search_kernel(
+    const float* restrict query,
+    const float* restrict candidate,
+    size_t                dim,
+    float                 query_norm
+) {
+    (void)query_norm;
+    return l2_sq_kernel(query, candidate, dim);
+}
+
+typedef float (*SearchKernelFn)(
+    const float* restrict query,
+    const float* restrict candidate,
+    size_t                dim,
+    float                 query_norm
+);
+
+float vec_dot_product(const float* a, const float* b, size_t dim) {
+    if (a == NULL || b == NULL || dim == 0) {
+        return 0.0f;
+    }
+    return dot_kernel(a, b, dim);
+}
+
+float vec_cosine_similarity(const float* a, const float* b, size_t dim) {
     if (a == NULL || b == NULL || dim == 0) {
         return 0.0f;
     }
 
-    float sum_sq = 0.0f;
-    for (size_t j = 0; j < dim; j++) {
-        float diff = a[j] - b[j];
-        sum_sq += diff * diff;
+    float norm_a_sq = dot_kernel(a, a, dim);
+    if (norm_a_sq == 0.0f) {
+        return 0.0f;
     }
-    return sqrtf(sum_sq);
+
+    return cosine_with_query_norm_kernel(a, b, dim, sqrtf(norm_a_sq));
+}
+
+float vec_euclidean_distance(const float* a, const float* b, size_t dim) {
+    if (a == NULL || b == NULL || dim == 0) {
+        return 0.0f;
+    }
+    return sqrtf(l2_sq_kernel(a, b, dim));
 }
 
 /* ---- Top-K In-Place Bounded Heap Helpers ---- */
@@ -517,30 +591,39 @@ size_t vec_search(
         return 0;
     }
 
-    /* Resolve metric function pointer once outside the hot loop. */
-    MetricFn metric_fn        = NULL;
-    bool     higher_is_better = true;
+    /* Resolve internal static kernel function pointer once outside the hot loop. */
+    SearchKernelFn kernel_fn        = NULL;
+    bool           higher_is_better = true;
+    float          query_norm       = 0.0f;
     switch (metric) {
         case METRIC_COSINE:
-            metric_fn        = vec_cosine_similarity;
+            kernel_fn        = cosine_with_query_norm_kernel;
             higher_is_better = true;
+            query_norm       = sqrtf(dot_kernel(query, query, store->dim));
             break;
         case METRIC_EUCLIDEAN:
-            metric_fn        = vec_euclidean_distance;
+            /* Compare squared L2 in the scan loop; apply sqrtf() only to final Top-K hits. */
+            kernel_fn        = l2_sq_search_kernel;
             higher_is_better = false;
             break;
         case METRIC_DOT:
-            metric_fn        = vec_dot_product;
+            kernel_fn        = dot_search_kernel;
             higher_is_better = true;
             break;
         default:
             return 0;
     }
 
+    /* Hoist invariant struct fields into locals to prevent aliasing reloads per iteration. */
+    const float* restrict    data  = store->data;
+    const uint64_t* restrict masks = store->masks;
+    const size_t             count = store->count;
+    const size_t             dim   = store->dim;
+
     size_t found = 0;
-    for (size_t i = 0; i < store->count; i++) {
+    for (size_t i = 0; i < count; i++) {
         /* 64-bit bitwise pre-filter before any floating-point work. */
-        uint64_t item_mask = store->masks[i];
+        uint64_t item_mask = masks[i];
         if ((item_mask & required_mask) != required_mask) {
             continue;
         }
@@ -548,7 +631,7 @@ size_t vec_search(
             continue;
         }
 
-        float score = metric_fn(query, &store->data[i * store->dim], store->dim);
+        float score = kernel_fn(query, &data[i * dim], dim, query_norm);
         SearchResult candidate = {
             .id    = (uint32_t)i,
             .score = score
@@ -575,6 +658,12 @@ size_t vec_search(
             out_results[0]   = out_results[end];
             out_results[end] = tmp;
             heap_sift_down(out_results, end, 0, higher_is_better);
+        }
+    }
+
+    if (metric == METRIC_EUCLIDEAN) {
+        for (size_t i = 0; i < found; i++) {
+            out_results[i].score = sqrtf(out_results[i].score);
         }
     }
 

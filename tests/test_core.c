@@ -856,6 +856,117 @@ static void test_vec_blend(void) {
     vec_destroy(store);
 }
 
+static void test_simd_tail_dimensions(void) {
+    /*
+     * Exercise every remainder modulo 8 (1, 3, 5, 7), exact multiples of 8/16/32,
+     * off-by-one boundaries (9, 15, 17, 31), and production embedding widths (64, 128, 384)
+     * to verify 8-lane SIMD accumulators and deferred L2 sqrtf() match scalar reference math.
+     */
+    const size_t dims[] = { 1U, 3U, 5U, 7U, 8U, 9U, 15U, 16U, 17U, 31U, 32U, 64U, 128U, 384U };
+    const size_t num_dims = sizeof(dims) / sizeof(dims[0]);
+    const float  eps      = 1e-4f;
+
+    float a[384];
+    float b[384];
+    float c[384];
+    float zero[384];
+    memset(zero, 0, sizeof(zero));
+
+    for (size_t d_idx = 0; d_idx < num_dims; d_idx++) {
+        size_t dim = dims[d_idx];
+
+        /* Deterministic non-trivial positive/negative float32 patterns */
+        for (size_t j = 0; j < dim; j++) {
+            float sign_a = (j % 3U == 0U) ? -1.0f : 1.0f;
+            float sign_b = (j % 2U == 0U) ? 1.0f : -1.0f;
+            a[j] = sign_a * (0.125f + (float)((j * 17U + d_idx) % 29U) * 0.0625f);
+            b[j] = sign_b * (0.250f + (float)((j * 13U + 5U) % 23U) * 0.0500f);
+            c[j] = 0.5f * a[j] + 0.5f * b[j];
+        }
+
+        /* Scalar double-precision reference calculations */
+        double ref_dot   = 0.0;
+        double ref_na_sq = 0.0;
+        double ref_nb_sq = 0.0;
+        double ref_l2_sq = 0.0;
+        for (size_t j = 0; j < dim; j++) {
+            double da = (double)a[j];
+            double db = (double)b[j];
+            double df = da - db;
+            ref_dot   += da * db;
+            ref_na_sq += da * da;
+            ref_nb_sq += db * db;
+            ref_l2_sq += df * df;
+        }
+        float ref_cos = (float)(ref_dot / (sqrt(ref_na_sq) * sqrt(ref_nb_sq)));
+        float ref_l2  = (float)sqrt(ref_l2_sq);
+
+        assert(approx_equal(vec_dot_product(a, b, dim), (float)ref_dot, eps));
+        assert(approx_equal(vec_cosine_similarity(a, b, dim), ref_cos, eps));
+        assert(approx_equal(vec_euclidean_distance(a, b, dim), ref_l2, eps));
+
+        /* Self-aliasing sanity checks (read-only const restrict is safe when a == b) */
+        assert(approx_equal(vec_dot_product(a, a, dim), (float)ref_na_sq, eps));
+        assert(approx_equal(vec_cosine_similarity(a, a, dim), 1.0f, eps));
+        assert(approx_equal(vec_euclidean_distance(a, a, dim), 0.0f, eps));
+
+        /* Verify vec_search() across Cosine (hoisted query_norm), L2 (deferred sqrtf), and Dot */
+        VecStore* store = vec_create(4U, dim);
+        assert(store != NULL);
+        assert(vec_add(store, b, 1ULL << 0) == 0);    /* id 0 */
+        assert(vec_add(store, c, 1ULL << 0) == 0);    /* id 1 */
+        assert(vec_add(store, a, 1ULL << 0) == 0);    /* id 2 (exact match to query `a`) */
+        assert(vec_add(store, zero, 1ULL << 0) == 0); /* id 3 (zero norm) */
+
+        SearchResult hits[4];
+
+        /* Cosine search parity */
+        size_t n_cos = vec_search(store, a, 0ULL, 0ULL, METRIC_COSINE, 4U, hits);
+        assert(n_cos == 4U);
+        assert(hits[0].id == 2U && approx_equal(hits[0].score, 1.0f, eps));
+        for (size_t i = 0; i < n_cos; i++) {
+            float standalone = vec_cosine_similarity(a, vec_get_vector(store, hits[i].id), dim);
+            assert(approx_equal(hits[i].score, standalone, eps));
+            if (i + 1U < n_cos) {
+                assert(hits[i].score >= hits[i + 1U].score);
+            }
+        }
+
+        /* Zero-query Cosine search preserves deterministic ascending-ID order with 0.0f scores */
+        size_t n_zcos = vec_search(store, zero, 0ULL, 0ULL, METRIC_COSINE, 4U, hits);
+        assert(n_zcos == 4U);
+        for (size_t i = 0; i < n_zcos; i++) {
+            assert(hits[i].id == (uint32_t)i);
+            assert(hits[i].score == 0.0f);
+        }
+
+        /* Euclidean search parity (verifies deferred sqrtf() matches standalone L2 exactly) */
+        size_t n_l2 = vec_search(store, a, 0ULL, 0ULL, METRIC_EUCLIDEAN, 4U, hits);
+        assert(n_l2 == 4U);
+        assert(hits[0].id == 2U && approx_equal(hits[0].score, 0.0f, eps));
+        for (size_t i = 0; i < n_l2; i++) {
+            float standalone = vec_euclidean_distance(a, vec_get_vector(store, hits[i].id), dim);
+            assert(approx_equal(hits[i].score, standalone, eps));
+            if (i + 1U < n_l2) {
+                assert(hits[i].score <= hits[i + 1U].score);
+            }
+        }
+
+        /* Dot search parity */
+        size_t n_dot = vec_search(store, a, 0ULL, 0ULL, METRIC_DOT, 4U, hits);
+        assert(n_dot == 4U);
+        for (size_t i = 0; i < n_dot; i++) {
+            float standalone = vec_dot_product(a, vec_get_vector(store, hits[i].id), dim);
+            assert(approx_equal(hits[i].score, standalone, eps));
+            if (i + 1U < n_dot) {
+                assert(hits[i].score >= hits[i + 1U].score);
+            }
+        }
+
+        vec_destroy(store);
+    }
+}
+
 int main(void) {
     test_create_and_destroy();
     test_add_and_read();
@@ -869,7 +980,8 @@ int main(void) {
     test_vbin_empty_store();
     test_vbin_errors_and_corruption();
     test_vec_blend();
+    test_simd_tail_dimensions();
 
-    printf("All Phase 1, Phase 2 & Phase 3 VecCore tests passed!\n");
+    printf("All Phase 1, Phase 2, Phase 3 & Phase 6 VecCore tests passed!\n");
     return 0;
 }
