@@ -1,6 +1,7 @@
 # Build outputs
 build/
 *.o
+*.exe
 *.dylib
 *.so
 *.dll
@@ -12,9 +13,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
-# Generated flavor database artifacts (source of truth: data/flavors.json)
+# Generated flavor database and benchmark exports (source of truth: data/flavors.json)
 data/flavors.vbin
 data/flavors.meta.json
+benchmarks/*.json
 
 # Local planning & agent docs
 GEMINI.md

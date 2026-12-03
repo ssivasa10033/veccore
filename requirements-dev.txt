@@ -1,0 +1,9 @@
+# Optional development, testing, and benchmarking dependencies.
+#
+# Note: VecCore's C11 engine (`src/veccore.c`), Python ctypes FFI wrapper
+# (`python/veccore.py`), dataset compiler (`scripts/build_flavor_db.py`), and
+# interactive CLI (`python/cli.py`) all have ZERO external runtime dependencies
+# (C11 standard library and Python 3.10+ standard library only).
+
+pytest>=8.0
+numpy>=1.26

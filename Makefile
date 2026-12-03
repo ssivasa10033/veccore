@@ -49,7 +49,7 @@ else
   VEC_INFO_FLAGS := -fopt-info-vec-optimized
 endif
 
-.PHONY: all shared test asan test-python build-data bench-c bench bench-simd clean
+.PHONY: all shared test asan valgrind test-python build-data bench-c bench bench-simd clean
 
 all: shared
 
@@ -71,6 +71,10 @@ test: $(TEST_BIN)
 	./$(TEST_BIN)
 
 asan: test
+
+valgrind: $(CORE_SRCS) $(TEST_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
+	$(CC) $(COMMON_CFLAGS) -g -O1 -o $(BUILD_DIR)/test_core_vg $(CORE_SRCS) $(TEST_SRCS) $(SHARED_LDFLAGS)
+	valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --error-exitcode=1 ./$(BUILD_DIR)/test_core_vg
 
 test-python: $(SHARED_LIB)
 	$(PYTHON) -m unittest discover -s tests -p "test_*.py" -v

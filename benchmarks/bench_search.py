@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VecCore Phase 6 Benchmark Suite: Pure Python vs. NumPy vs. VecCore C11 (ctypes FFI).
+"""VecCore Benchmark Suite: Pure Python vs. NumPy vs. VecCore C11 (ctypes FFI).
 
 IMPORTANT: BLAS / OpenMP thread-count environment variables (`OPENBLAS_NUM_THREADS`,
 `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`)
@@ -377,7 +377,7 @@ def main() -> int:
     warmup = _ARGS.warmup
 
     cpu_model, simd_str = detect_cpu_info()
-    print("## VecCore Phase 6 Benchmark Results\n")
+    print("## VecCore Benchmark Results\n")
     print(f"- **Host / OS:** `{platform.system()} {platform.release()} ({platform.machine()})`")
     print(f"- **CPU:** `{cpu_model}` | **SIMD Flags:** `{simd_str}`")
     print(

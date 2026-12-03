@@ -1,4 +1,4 @@
-"""Unit and integration tests for Phase 5: dataset pipeline (.vbin compiler) and CLI."""
+"""Unit and integration tests for the flavor dataset pipeline (.vbin compiler) and CLI."""
 
 from __future__ import annotations
 

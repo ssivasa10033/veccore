@@ -982,6 +982,6 @@ int main(void) {
     test_vec_blend();
     test_simd_tail_dimensions();
 
-    printf("All Phase 1, Phase 2, Phase 3 & Phase 6 VecCore tests passed!\n");
+    printf("All 13 VecCore C11 unit test suites passed!\n");
     return 0;
 }
