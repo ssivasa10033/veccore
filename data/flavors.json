@@ -1,0 +1,637 @@
+{
+  "schema_version": 1,
+  "name": "VecCore Cuisine & Flavor Genetics",
+  "description": "Curated 16-dimensional dense flavor profiles and 64-bit sensory, aromatic compound, and dietary bitmasks across world cuisines and culinary ingredients.",
+  "dimensions": [
+    "sweet",
+    "sour",
+    "salty",
+    "bitter",
+    "umami",
+    "pungent_heat",
+    "citrus_bright",
+    "floral",
+    "earthy_woody",
+    "smoky_roasted",
+    "herbal_green",
+    "warm_spice",
+    "nutty_creamy",
+    "fermented_funk",
+    "fruity_tropical",
+    "cooling_minty"
+  ],
+  "flag_groups": {
+    "category": ["CUISINE", "INGREDIENT"],
+    "sensory": [
+      "SPICY", "SOUR", "SWEET", "UMAMI", "BITTER",
+      "AROMATIC", "CREAMY", "SMOKY", "CITRUS", "FERMENTED", "COOLING"
+    ],
+    "compounds": [
+      "LINALOOL", "EUGENOL", "LIMONENE", "CAPSAICIN", "CURCUMIN",
+      "PIPERINE", "CINNAMALDEHYDE", "CITRAL", "TERPENE", "SULFUR_ALLIUM",
+      "PYRAZINE", "VANILLIN", "ANETHOLE", "MYRCENE", "GERANIOL"
+    ],
+    "dietary_allergens": [
+      "VEGAN", "GLUTEN_FREE", "CONTAINS_NUTS", "CONTAINS_DAIRY",
+      "CONTAINS_SOY", "CONTAINS_SHELLFISH", "ALLIUM", "NIGHTSHADE"
+    ]
+  },
+  "bitmask_flags": {
+    "CUISINE": 0,
+    "INGREDIENT": 1,
+    "SPICY": 2,
+    "SOUR": 3,
+    "SWEET": 4,
+    "UMAMI": 5,
+    "BITTER": 6,
+    "AROMATIC": 7,
+    "CREAMY": 8,
+    "SMOKY": 9,
+    "CITRUS": 10,
+    "FERMENTED": 11,
+    "COOLING": 12,
+    "LINALOOL": 16,
+    "EUGENOL": 17,
+    "LIMONENE": 18,
+    "CAPSAICIN": 19,
+    "CURCUMIN": 20,
+    "PIPERINE": 21,
+    "CINNAMALDEHYDE": 22,
+    "CITRAL": 23,
+    "TERPENE": 24,
+    "SULFUR_ALLIUM": 25,
+    "PYRAZINE": 26,
+    "VANILLIN": 27,
+    "ANETHOLE": 28,
+    "MYRCENE": 29,
+    "GERANIOL": 30,
+    "VEGAN": 32,
+    "GLUTEN_FREE": 33,
+    "CONTAINS_NUTS": 34,
+    "CONTAINS_DAIRY": 35,
+    "CONTAINS_SOY": 36,
+    "CONTAINS_SHELLFISH": 37,
+    "ALLIUM": 38,
+    "NIGHTSHADE": 39
+  },
+  "items": [
+    {
+      "id": "sri_lankan_tamil",
+      "name": "Sri Lankan Tamil",
+      "category": "cuisine",
+      "region": "South Asia",
+      "notes": "Dark roasted curry spices, fiery chilies, tamarind tang, fragrant curry leaf, and rich coconut milk.",
+      "vector": [0.25, 0.72, 0.55, 0.30, 0.50, 0.92, 0.48, 0.25, 0.72, 0.78, 0.65, 0.90, 0.75, 0.22, 0.55, 0.10],
+      "tags": ["CUISINE", "SPICY", "SOUR", "AROMATIC", "CREAMY", "SMOKY", "CAPSAICIN", "CURCUMIN", "EUGENOL", "LINALOOL", "PIPERINE", "PYRAZINE", "GLUTEN_FREE", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "brazilian",
+      "name": "Brazilian",
+      "category": "cuisine",
+      "region": "South America",
+      "notes": "Bahian coconut and dende palm oil, bright lime and passionfruit, smoky churrasco char, cilantro, and malagueta chili.",
+      "vector": [0.48, 0.62, 0.60, 0.18, 0.55, 0.52, 0.78, 0.28, 0.58, 0.76, 0.58, 0.38, 0.74, 0.15, 0.85, 0.12],
+      "tags": ["CUISINE", "SPICY", "SOUR", "CREAMY", "SMOKY", "CITRUS", "CAPSAICIN", "LIMONENE", "LINALOOL", "PYRAZINE", "GLUTEN_FREE", "CONTAINS_NUTS", "ALLIUM"]
+    },
+    {
+      "id": "thai",
+      "name": "Thai",
+      "category": "cuisine",
+      "region": "Southeast Asia",
+      "notes": "Harmonic tension of bird's eye chili, lime, palm sugar, lemongrass, galangal, fish sauce, and coconut milk.",
+      "vector": [0.55, 0.80, 0.65, 0.18, 0.78, 0.88, 0.85, 0.45, 0.45, 0.28, 0.82, 0.45, 0.65, 0.70, 0.68, 0.30],
+      "tags": ["CUISINE", "SPICY", "SOUR", "SWEET", "UMAMI", "AROMATIC", "CITRUS", "FERMENTED", "CAPSAICIN", "CITRAL", "LIMONENE", "LINALOOL", "GLUTEN_FREE", "CONTAINS_NUTS", "CONTAINS_SHELLFISH", "ALLIUM"]
+    },
+    {
+      "id": "japanese",
+      "name": "Japanese",
+      "category": "cuisine",
+      "region": "East Asia",
+      "notes": "Clean dashi umami, fermented soy and miso depth, yuzu citrus brightness, toasted sesame, and subtle sweetness.",
+      "vector": [0.35, 0.40, 0.75, 0.22, 0.96, 0.18, 0.58, 0.30, 0.42, 0.45, 0.38, 0.18, 0.32, 0.86, 0.18, 0.25],
+      "tags": ["CUISINE", "UMAMI", "CITRUS", "FERMENTED", "LIMONENE", "PYRAZINE", "CONTAINS_SOY"]
+    },
+    {
+      "id": "mexican",
+      "name": "Mexican",
+      "category": "cuisine",
+      "region": "North America",
+      "notes": "Smoky dried chilies, charred tomato and tomatillo acidity, lime, cilantro, warm clove-cinnamon, and roasted cacao.",
+      "vector": [0.32, 0.68, 0.60, 0.28, 0.62, 0.85, 0.75, 0.22, 0.70, 0.88, 0.68, 0.62, 0.48, 0.18, 0.40, 0.12],
+      "tags": ["CUISINE", "SPICY", "SOUR", "SMOKY", "CITRUS", "CAPSAICIN", "LIMONENE", "LINALOOL", "PYRAZINE", "GLUTEN_FREE", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "ethiopian",
+      "name": "Ethiopian",
+      "category": "cuisine",
+      "region": "East Africa",
+      "notes": "Complex berbere chili-spice warmth, fenugreek and cardamom aromatics, clarified spiced butter, and tangy fermented injera.",
+      "vector": [0.22, 0.58, 0.55, 0.38, 0.58, 0.88, 0.22, 0.35, 0.82, 0.68, 0.42, 0.94, 0.55, 0.68, 0.15, 0.08],
+      "tags": ["CUISINE", "SPICY", "SOUR", "AROMATIC", "SMOKY", "FERMENTED", "CAPSAICIN", "EUGENOL", "LINALOOL", "PIPERINE", "CONTAINS_DAIRY", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "moroccan",
+      "name": "Moroccan",
+      "category": "cuisine",
+      "region": "North Africa",
+      "notes": "Warm cinnamon-cumin-saffron spice blends, preserved lemon, sweet dried fruit, floral rose/orange blossom, and fresh mint.",
+      "vector": [0.58, 0.55, 0.50, 0.22, 0.45, 0.40, 0.72, 0.78, 0.68, 0.48, 0.55, 0.88, 0.52, 0.30, 0.42, 0.48],
+      "tags": ["CUISINE", "SWEET", "AROMATIC", "CITRUS", "COOLING", "CINNAMALDEHYDE", "GERANIOL", "LIMONENE", "LINALOOL", "CONTAINS_NUTS", "ALLIUM"]
+    },
+    {
+      "id": "sichuan",
+      "name": "Sichuan",
+      "category": "cuisine",
+      "region": "East Asia",
+      "notes": "Mala numbing Sichuan peppercorn and fiery chili oil, fermented doubanjiang funk, toasted garlic-ginger, and star anise.",
+      "vector": [0.28, 0.45, 0.78, 0.25, 0.82, 0.96, 0.42, 0.48, 0.62, 0.72, 0.40, 0.75, 0.38, 0.82, 0.12, 0.35],
+      "tags": ["CUISINE", "SPICY", "UMAMI", "AROMATIC", "SMOKY", "FERMENTED", "ANETHOLE", "CAPSAICIN", "LIMONENE", "LINALOOL", "CONTAINS_SOY", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "italian",
+      "name": "Italian",
+      "category": "cuisine",
+      "region": "Europe",
+      "notes": "Sun-ripened tomato umami, aged parmesan, sweet basil and oregano, fruity olive oil, garlic, and bright lemon.",
+      "vector": [0.38, 0.52, 0.68, 0.28, 0.86, 0.25, 0.55, 0.32, 0.48, 0.42, 0.78, 0.25, 0.62, 0.52, 0.18, 0.18],
+      "tags": ["CUISINE", "UMAMI", "AROMATIC", "CREAMY", "LINALOOL", "TERPENE", "CONTAINS_DAIRY", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "french",
+      "name": "French",
+      "category": "cuisine",
+      "region": "Europe",
+      "notes": "Rich cultured butter and cream emulsions, wine reductions, earthy mushrooms, fine herbs, and warm baking aromatics.",
+      "vector": [0.42, 0.45, 0.62, 0.22, 0.76, 0.15, 0.35, 0.45, 0.62, 0.52, 0.62, 0.35, 0.88, 0.55, 0.20, 0.15],
+      "tags": ["CUISINE", "UMAMI", "AROMATIC", "CREAMY", "TERPENE", "VANILLIN", "CONTAINS_DAIRY", "ALLIUM"]
+    },
+    {
+      "id": "korean",
+      "name": "Korean",
+      "category": "cuisine",
+      "region": "East Asia",
+      "notes": "Fermented kimchi and gochujang depth, pungent garlic-scallion, toasted sesame oil, fiery-sweet balance, and charred BBQ.",
+      "vector": [0.42, 0.62, 0.78, 0.20, 0.90, 0.80, 0.25, 0.18, 0.52, 0.68, 0.45, 0.32, 0.45, 0.94, 0.18, 0.10],
+      "tags": ["CUISINE", "SPICY", "SOUR", "UMAMI", "SMOKY", "FERMENTED", "CAPSAICIN", "PYRAZINE", "SULFUR_ALLIUM", "CONTAINS_SOY", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "peruvian",
+      "name": "Peruvian",
+      "category": "cuisine",
+      "region": "South America",
+      "notes": "Electric lime ceviche acidity, fruity aji chilies, cilantro, roasted corn earthiness, and Nikkei soy-ginger umami.",
+      "vector": [0.35, 0.85, 0.65, 0.15, 0.72, 0.74, 0.92, 0.30, 0.55, 0.52, 0.72, 0.35, 0.42, 0.32, 0.72, 0.18],
+      "tags": ["CUISINE", "SPICY", "SOUR", "UMAMI", "CITRUS", "CAPSAICIN", "LIMONENE", "LINALOOL", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "lebanese",
+      "name": "Lebanese",
+      "category": "cuisine",
+      "region": "Middle East",
+      "notes": "Tart sumac and pomegranate molasses, lemon-garlic brightness, creamy tahini, fresh parsley-mint, and warm allspice.",
+      "vector": [0.40, 0.76, 0.58, 0.22, 0.52, 0.28, 0.78, 0.48, 0.55, 0.50, 0.78, 0.62, 0.68, 0.35, 0.35, 0.55],
+      "tags": ["CUISINE", "SOUR", "AROMATIC", "CREAMY", "CITRUS", "COOLING", "LIMONENE", "LINALOOL", "TERPENE", "ALLIUM"]
+    },
+    {
+      "id": "southern_indian",
+      "name": "Southern Indian",
+      "category": "cuisine",
+      "region": "South Asia",
+      "notes": "Tempering of mustard seed, curry leaf, asafoetida, tamarind tang, black pepper heat, coconut, and fermented lentil batters.",
+      "vector": [0.28, 0.74, 0.58, 0.32, 0.55, 0.85, 0.45, 0.28, 0.74, 0.65, 0.68, 0.88, 0.76, 0.52, 0.48, 0.12],
+      "tags": ["CUISINE", "SPICY", "SOUR", "AROMATIC", "CREAMY", "FERMENTED", "CAPSAICIN", "CURCUMIN", "LINALOOL", "PIPERINE", "GLUTEN_FREE", "CONTAINS_DAIRY", "ALLIUM"]
+    },
+    {
+      "id": "coconut_milk",
+      "name": "Coconut Milk",
+      "category": "ingredient",
+      "region": "Tropical",
+      "notes": "Velvety tropical richness that tempers fiery chilies and bridges South Asian curries with Bahian moqueca.",
+      "vector": [0.58, 0.12, 0.18, 0.05, 0.28, 0.05, 0.25, 0.32, 0.35, 0.25, 0.15, 0.22, 0.96, 0.05, 0.90, 0.18],
+      "tags": ["INGREDIENT", "SWEET", "CREAMY", "AROMATIC", "VANILLIN", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "tamarind",
+      "name": "Tamarind",
+      "category": "ingredient",
+      "region": "Tropical Africa & Asia",
+      "notes": "Sweet-tart dark fruit pulp delivering deep acidity and fruity caramel backbone across tropical cuisines.",
+      "vector": [0.62, 0.94, 0.15, 0.18, 0.35, 0.12, 0.52, 0.20, 0.58, 0.35, 0.15, 0.38, 0.20, 0.25, 0.88, 0.05],
+      "tags": ["INGREDIENT", "SOUR", "SWEET", "AROMATIC", "GERANIOL", "LIMONENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "lime",
+      "name": "Lime",
+      "category": "ingredient",
+      "region": "Southeast Asia & Americas",
+      "notes": "Sharp, electric citrus acid and limonene zest that lifts rich curries, ceviches, and grilled meats.",
+      "vector": [0.18, 0.96, 0.08, 0.22, 0.12, 0.10, 0.98, 0.35, 0.12, 0.05, 0.42, 0.10, 0.08, 0.05, 0.72, 0.35],
+      "tags": ["INGREDIENT", "SOUR", "CITRUS", "AROMATIC", "CITRAL", "LIMONENE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "chili_pepper",
+      "name": "Chili Pepper",
+      "category": "ingredient",
+      "region": "Americas (Global)",
+      "notes": "Capsaicin-driven heat with subtle fruity and roasted undertones; foundational across Tamil, Thai, Mexican, and Bahian cooking.",
+      "vector": [0.22, 0.25, 0.12, 0.20, 0.32, 0.98, 0.28, 0.15, 0.48, 0.58, 0.32, 0.45, 0.12, 0.10, 0.48, 0.02],
+      "tags": ["INGREDIENT", "SPICY", "SMOKY", "CAPSAICIN", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "NIGHTSHADE"]
+    },
+    {
+      "id": "curry_leaf",
+      "name": "Curry Leaf",
+      "category": "ingredient",
+      "region": "South Asia",
+      "notes": "Toasted citrus-herbal aromatic with nutty, slightly smoky terpene depth essential to Sri Lankan and South Indian tempering.",
+      "vector": [0.10, 0.28, 0.15, 0.35, 0.32, 0.28, 0.65, 0.30, 0.68, 0.55, 0.92, 0.62, 0.35, 0.08, 0.25, 0.15],
+      "tags": ["INGREDIENT", "AROMATIC", "CITRUS", "SMOKY", "LIMONENE", "LINALOOL", "MYRCENE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "coriander_seed",
+      "name": "Coriander Seed",
+      "category": "ingredient",
+      "region": "Mediterranean & South Asia",
+      "notes": "Warm, floral-citrus spice rich in linalool that bridges roasted curry powders and Latin American marinades.",
+      "vector": [0.28, 0.32, 0.10, 0.18, 0.22, 0.25, 0.74, 0.68, 0.65, 0.52, 0.48, 0.80, 0.38, 0.05, 0.32, 0.15],
+      "tags": ["INGREDIENT", "AROMATIC", "CITRUS", "LINALOOL", "LIMONENE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "cilantro",
+      "name": "Cilantro",
+      "category": "ingredient",
+      "region": "Mediterranean & Americas",
+      "notes": "Bright, grassy citrus-herb leaf uniting Brazilian, Mexican, Peruvian, Thai, and South Asian dishes.",
+      "vector": [0.12, 0.35, 0.12, 0.22, 0.18, 0.15, 0.78, 0.35, 0.28, 0.08, 0.96, 0.18, 0.12, 0.05, 0.35, 0.38],
+      "tags": ["INGREDIENT", "AROMATIC", "CITRUS", "COOLING", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "ginger",
+      "name": "Ginger",
+      "category": "ingredient",
+      "region": "Southeast Asia",
+      "notes": "Zesty, peppery rhizome with sharp citrus-warm spice aromatics.",
+      "vector": [0.28, 0.32, 0.10, 0.20, 0.20, 0.76, 0.68, 0.32, 0.58, 0.22, 0.35, 0.74, 0.15, 0.08, 0.42, 0.32],
+      "tags": ["INGREDIENT", "SPICY", "AROMATIC", "CITRUS", "CITRAL", "LIMONENE", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "garlic",
+      "name": "Garlic",
+      "category": "ingredient",
+      "region": "Central Asia (Global)",
+      "notes": "Pungent sulfurous allium that caramelizes into sweet, savory roasted umami across nearly every cuisine.",
+      "vector": [0.25, 0.12, 0.30, 0.20, 0.76, 0.74, 0.08, 0.05, 0.58, 0.65, 0.22, 0.42, 0.28, 0.28, 0.05, 0.02],
+      "tags": ["INGREDIENT", "SPICY", "UMAMI", "AROMATIC", "SMOKY", "SULFUR_ALLIUM", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "ALLIUM"]
+    },
+    {
+      "id": "turmeric",
+      "name": "Turmeric",
+      "category": "ingredient",
+      "region": "South Asia",
+      "notes": "Golden earthy-woody rhizome with mild bitterness, warm mustard-like spice, and curcumin pigment.",
+      "vector": [0.10, 0.15, 0.10, 0.58, 0.25, 0.38, 0.30, 0.18, 0.94, 0.38, 0.25, 0.76, 0.22, 0.10, 0.18, 0.05],
+      "tags": ["INGREDIENT", "BITTER", "AROMATIC", "CURCUMIN", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "cumin",
+      "name": "Cumin",
+      "category": "ingredient",
+      "region": "Middle East & South Asia",
+      "notes": "Deep earthy, toasted-smoky warm spice foundational to curries, Mexican moles, and North African tagines.",
+      "vector": [0.10, 0.15, 0.15, 0.38, 0.32, 0.48, 0.22, 0.18, 0.92, 0.80, 0.25, 0.88, 0.30, 0.12, 0.10, 0.05],
+      "tags": ["INGREDIENT", "SPICY", "AROMATIC", "SMOKY", "PYRAZINE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "cardamom",
+      "name": "Cardamom",
+      "category": "ingredient",
+      "region": "South Asia",
+      "notes": "Intensely floral, eucalyptus-citrus sweet spice prized in biryanis, masala chai, and Nordic-Middle Eastern pastries.",
+      "vector": [0.55, 0.18, 0.05, 0.18, 0.10, 0.28, 0.68, 0.92, 0.45, 0.22, 0.42, 0.88, 0.28, 0.02, 0.38, 0.62],
+      "tags": ["INGREDIENT", "SWEET", "AROMATIC", "CITRUS", "COOLING", "LIMONENE", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "cinnamon",
+      "name": "Ceylon Cinnamon",
+      "category": "ingredient",
+      "region": "Sri Lanka",
+      "notes": "Delicate, sweet-woody cinnamaldehyde warmth indigenous to Sri Lanka and central to both curries and desserts.",
+      "vector": [0.72, 0.08, 0.05, 0.22, 0.10, 0.42, 0.25, 0.58, 0.78, 0.42, 0.12, 0.96, 0.32, 0.02, 0.30, 0.12],
+      "tags": ["INGREDIENT", "SWEET", "AROMATIC", "CINNAMALDEHYDE", "EUGENOL", "LINALOOL", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "clove",
+      "name": "Clove",
+      "category": "ingredient",
+      "region": "Maluku Islands",
+      "notes": "Potent eugenol-rich aromatic bud with intense warm spice, slight numbing heat, and woody bitterness.",
+      "vector": [0.35, 0.10, 0.05, 0.48, 0.15, 0.65, 0.15, 0.55, 0.84, 0.52, 0.12, 0.98, 0.18, 0.05, 0.15, 0.22],
+      "tags": ["INGREDIENT", "SPICY", "BITTER", "AROMATIC", "EUGENOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "black_pepper",
+      "name": "Black Pepper",
+      "category": "ingredient",
+      "region": "Malabar Coast",
+      "notes": "Sharp piperine bite with piney, citrus-woody terpene complexity.",
+      "vector": [0.08, 0.12, 0.15, 0.32, 0.28, 0.86, 0.38, 0.22, 0.78, 0.58, 0.25, 0.82, 0.15, 0.08, 0.12, 0.10],
+      "tags": ["INGREDIENT", "SPICY", "AROMATIC", "SMOKY", "LIMONENE", "MYRCENE", "PIPERINE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "cashew",
+      "name": "Cashew",
+      "category": "ingredient",
+      "region": "Brazil & South Asia",
+      "notes": "Sweet, buttery roasted nut native to Brazil and beloved in Sri Lankan and Indian korma gravies.",
+      "vector": [0.55, 0.08, 0.22, 0.08, 0.38, 0.05, 0.10, 0.18, 0.52, 0.68, 0.10, 0.22, 0.96, 0.05, 0.45, 0.05],
+      "tags": ["INGREDIENT", "SWEET", "CREAMY", "SMOKY", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "CONTAINS_NUTS"]
+    },
+    {
+      "id": "palm_oil",
+      "name": "Dende Red Palm Oil",
+      "category": "ingredient",
+      "region": "West Africa & Bahia",
+      "notes": "Earthy, nutty-creamy golden-red cooking oil with subtle smoky-fruity richness central to Bahian cuisine.",
+      "vector": [0.30, 0.12, 0.18, 0.15, 0.42, 0.18, 0.20, 0.22, 0.72, 0.62, 0.18, 0.30, 0.88, 0.12, 0.65, 0.05],
+      "tags": ["INGREDIENT", "CREAMY", "SMOKY", "AROMATIC", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "lemongrass",
+      "name": "Lemongrass",
+      "category": "ingredient",
+      "region": "Southeast Asia",
+      "notes": "Vibrant citral stalk with clean lemon-floral fragrance and crisp herbal freshness.",
+      "vector": [0.22, 0.58, 0.05, 0.12, 0.12, 0.20, 0.94, 0.68, 0.28, 0.08, 0.85, 0.25, 0.12, 0.02, 0.58, 0.42],
+      "tags": ["INGREDIENT", "AROMATIC", "CITRUS", "COOLING", "CITRAL", "GERANIOL", "LIMONENE", "MYRCENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "galangal",
+      "name": "Galangal",
+      "category": "ingredient",
+      "region": "Southeast Asia",
+      "notes": "Piney, sharp citrus-peppery cousin of ginger with floral-woody depth.",
+      "vector": [0.18, 0.30, 0.08, 0.28, 0.18, 0.68, 0.72, 0.52, 0.70, 0.18, 0.48, 0.72, 0.12, 0.05, 0.32, 0.35],
+      "tags": ["INGREDIENT", "SPICY", "AROMATIC", "CITRUS", "EUGENOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "kaffir_lime",
+      "name": "Makrut (Kaffir) Lime Leaf",
+      "category": "ingredient",
+      "region": "Southeast Asia",
+      "notes": "Intensely aromatic double-lobed citrus leaf bursting with floral citronellal and lime peel oil.",
+      "vector": [0.15, 0.62, 0.05, 0.22, 0.10, 0.12, 0.96, 0.78, 0.22, 0.05, 0.82, 0.20, 0.08, 0.02, 0.62, 0.40],
+      "tags": ["INGREDIENT", "SOUR", "AROMATIC", "CITRUS", "CITRAL", "LIMONENE", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "passionfruit",
+      "name": "Passionfruit (Maracuja)",
+      "category": "ingredient",
+      "region": "Brazil & South America",
+      "notes": "Perfumed, tart-sweet tropical pulp packed with bright citrus acidity and floral esters.",
+      "vector": [0.72, 0.88, 0.05, 0.10, 0.12, 0.05, 0.85, 0.68, 0.15, 0.05, 0.20, 0.12, 0.18, 0.10, 0.98, 0.15],
+      "tags": ["INGREDIENT", "SOUR", "SWEET", "CITRUS", "AROMATIC", "GERANIOL", "LINALOOL", "MYRCENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "cacao",
+      "name": "Roasted Cacao",
+      "category": "ingredient",
+      "region": "Mesoamerica & Amazon",
+      "notes": "Bittersweet roasted pyrazine richness with earthy, nutty, and subtle floral-fruity depth used in mole and desserts.",
+      "vector": [0.35, 0.18, 0.08, 0.82, 0.35, 0.15, 0.10, 0.38, 0.85, 0.90, 0.08, 0.55, 0.72, 0.45, 0.32, 0.05],
+      "tags": ["INGREDIENT", "BITTER", "SMOKY", "CREAMY", "FERMENTED", "PYRAZINE", "VANILLIN", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "smoked_paprika",
+      "name": "Smoked Paprika (Pimenton)",
+      "category": "ingredient",
+      "region": "Spain",
+      "notes": "Oak-smoked sweet red pepper powder adding deep woodsmoke, gentle sweetness, and earthy warmth.",
+      "vector": [0.42, 0.20, 0.12, 0.18, 0.40, 0.48, 0.15, 0.12, 0.72, 0.96, 0.15, 0.58, 0.25, 0.10, 0.28, 0.02],
+      "tags": ["INGREDIENT", "SPICY", "SMOKY", "SWEET", "CAPSAICIN", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "NIGHTSHADE"]
+    },
+    {
+      "id": "chipotle",
+      "name": "Chipotle Chili",
+      "category": "ingredient",
+      "region": "Mexico",
+      "notes": "Smoke-dried jalapeno combining bold capsaicin heat, campfire char, and dark dried-fruit sweetness.",
+      "vector": [0.35, 0.28, 0.15, 0.25, 0.45, 0.88, 0.15, 0.12, 0.68, 0.96, 0.18, 0.55, 0.20, 0.15, 0.38, 0.02],
+      "tags": ["INGREDIENT", "SPICY", "SMOKY", "CAPSAICIN", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "NIGHTSHADE"]
+    },
+    {
+      "id": "miso",
+      "name": "Red Miso",
+      "category": "ingredient",
+      "region": "Japan",
+      "notes": "Long-fermented soybean paste bursting with deep savory umami, roasted funk, and salty complexity.",
+      "vector": [0.32, 0.25, 0.88, 0.22, 0.98, 0.08, 0.08, 0.10, 0.65, 0.58, 0.08, 0.22, 0.45, 0.96, 0.08, 0.02],
+      "tags": ["INGREDIENT", "UMAMI", "FERMENTED", "SMOKY", "PYRAZINE", "VEGAN", "CONTAINS_SOY"]
+    },
+    {
+      "id": "soy_sauce",
+      "name": "Soy Sauce (Shoyu)",
+      "category": "ingredient",
+      "region": "East Asia",
+      "notes": "Brewed savory elixir rich in glutamates, caramel-roasted pyrazines, and balanced salinity.",
+      "vector": [0.25, 0.22, 0.94, 0.18, 0.96, 0.05, 0.08, 0.10, 0.52, 0.55, 0.05, 0.18, 0.20, 0.92, 0.05, 0.02],
+      "tags": ["INGREDIENT", "UMAMI", "FERMENTED", "PYRAZINE", "VEGAN", "CONTAINS_SOY"]
+    },
+    {
+      "id": "fish_sauce",
+      "name": "Fish Sauce (Nam Pla)",
+      "category": "ingredient",
+      "region": "Southeast Asia",
+      "notes": "Intensely savory fermented anchovy seasoning providing explosive umami depth to Thai and Vietnamese dishes.",
+      "vector": [0.18, 0.22, 0.96, 0.12, 0.98, 0.08, 0.10, 0.05, 0.35, 0.25, 0.05, 0.10, 0.18, 0.98, 0.05, 0.02],
+      "tags": ["INGREDIENT", "UMAMI", "FERMENTED", "GLUTEN_FREE", "CONTAINS_SHELLFISH"]
+    },
+    {
+      "id": "yuzu",
+      "name": "Yuzu",
+      "category": "ingredient",
+      "region": "East Asia",
+      "notes": "Aromatic Japanese citrus marrying grapefruit-mandarin tartness with intoxicating floral terpene perfume.",
+      "vector": [0.30, 0.90, 0.05, 0.28, 0.15, 0.08, 0.98, 0.72, 0.18, 0.05, 0.32, 0.15, 0.08, 0.05, 0.68, 0.28],
+      "tags": ["INGREDIENT", "SOUR", "CITRUS", "AROMATIC", "LIMONENE", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "toasted_sesame",
+      "name": "Toasted Sesame",
+      "category": "ingredient",
+      "region": "Asia & Middle East",
+      "notes": "Rich, roasted pyrazine nuttiness anchoring Korean sauces, Japanese dressings, and Levantine tahini.",
+      "vector": [0.28, 0.05, 0.15, 0.25, 0.52, 0.08, 0.05, 0.15, 0.72, 0.88, 0.08, 0.30, 0.94, 0.12, 0.08, 0.02],
+      "tags": ["INGREDIENT", "CREAMY", "SMOKY", "UMAMI", "PYRAZINE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "sichuan_pepper",
+      "name": "Sichuan Peppercorn",
+      "category": "ingredient",
+      "region": "China",
+      "notes": "Electric citrus-floral husk producing tingling sanshool numbness alongside bright limonene and linalool.",
+      "vector": [0.15, 0.25, 0.08, 0.28, 0.18, 0.85, 0.80, 0.72, 0.55, 0.42, 0.35, 0.75, 0.15, 0.10, 0.25, 0.55],
+      "tags": ["INGREDIENT", "SPICY", "AROMATIC", "CITRUS", "COOLING", "LIMONENE", "LINALOOL", "MYRCENE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "star_anise",
+      "name": "Star Anise",
+      "category": "ingredient",
+      "region": "Southern China & Vietnam",
+      "notes": "Sweet licorice-like anethole pod central to Chinese five-spice, pho broth, and spiced glazes.",
+      "vector": [0.76, 0.08, 0.05, 0.22, 0.18, 0.35, 0.22, 0.72, 0.68, 0.35, 0.28, 0.92, 0.20, 0.08, 0.28, 0.38],
+      "tags": ["INGREDIENT", "SWEET", "AROMATIC", "ANETHOLE", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "fenugreek",
+      "name": "Fenugreek Seed",
+      "category": "ingredient",
+      "region": "South Asia & Ethiopia",
+      "notes": "Maple-caramel sweetness wrapped in assertive toasted bitterness; key to Tamil sambhar and Ethiopian berbere.",
+      "vector": [0.48, 0.12, 0.10, 0.78, 0.35, 0.32, 0.12, 0.25, 0.86, 0.74, 0.22, 0.82, 0.48, 0.18, 0.12, 0.05],
+      "tags": ["INGREDIENT", "BITTER", "SWEET", "AROMATIC", "SMOKY", "PYRAZINE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "saffron",
+      "name": "Saffron",
+      "category": "ingredient",
+      "region": "Persia & Mediterranean",
+      "notes": "Honeyed, hay-like floral stigma with delicate bitterness and golden aromatic elegance.",
+      "vector": [0.45, 0.12, 0.08, 0.38, 0.25, 0.12, 0.28, 0.96, 0.65, 0.28, 0.25, 0.68, 0.25, 0.08, 0.28, 0.12],
+      "tags": ["INGREDIENT", "AROMATIC", "BITTER", "GERANIOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "sumac",
+      "name": "Sumac",
+      "category": "ingredient",
+      "region": "Levant",
+      "notes": "Ruby-red ground berry offering dry, fruity lemon-like tang without liquid moisture.",
+      "vector": [0.22, 0.92, 0.12, 0.28, 0.22, 0.15, 0.82, 0.32, 0.48, 0.22, 0.25, 0.45, 0.12, 0.12, 0.58, 0.08],
+      "tags": ["INGREDIENT", "SOUR", "CITRUS", "AROMATIC", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "pomegranate_molasses",
+      "name": "Pomegranate Molasses",
+      "category": "ingredient",
+      "region": "Middle East",
+      "notes": "Syrupy reduced fruit glaze balancing intense tartness, dark berry sweetness, and tannic complexity.",
+      "vector": [0.74, 0.88, 0.10, 0.28, 0.30, 0.08, 0.55, 0.38, 0.45, 0.35, 0.12, 0.35, 0.18, 0.18, 0.82, 0.05],
+      "tags": ["INGREDIENT", "SOUR", "SWEET", "AROMATIC", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "sweet_basil",
+      "name": "Sweet Basil",
+      "category": "ingredient",
+      "region": "Mediterranean & Asia",
+      "notes": "Lush herbal leaf combining peppery eugenol-clove notes, sweet anise hints, and floral linalool.",
+      "vector": [0.35, 0.15, 0.08, 0.18, 0.22, 0.22, 0.42, 0.68, 0.32, 0.08, 0.96, 0.42, 0.12, 0.02, 0.22, 0.45],
+      "tags": ["INGREDIENT", "AROMATIC", "COOLING", "ANETHOLE", "EUGENOL", "LINALOOL", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "mint",
+      "name": "Fresh Mint",
+      "category": "ingredient",
+      "region": "Mediterranean & Middle East",
+      "notes": "Crisp menthol-cooling green herb that refreshes rich lamb, chutneys, and Moroccan tea.",
+      "vector": [0.28, 0.15, 0.05, 0.15, 0.08, 0.15, 0.45, 0.48, 0.20, 0.05, 0.92, 0.18, 0.08, 0.02, 0.20, 0.98],
+      "tags": ["INGREDIENT", "AROMATIC", "COOLING", "LIMONENE", "LINALOOL", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "vanilla",
+      "name": "Vanilla Bean",
+      "category": "ingredient",
+      "region": "Mesoamerica & Madagascar",
+      "notes": "Lush, creamy vanillin pod with smoky-woody depth and floral tropical sweetness.",
+      "vector": [0.94, 0.05, 0.05, 0.10, 0.15, 0.05, 0.12, 0.78, 0.55, 0.42, 0.08, 0.65, 0.85, 0.22, 0.55, 0.08],
+      "tags": ["INGREDIENT", "SWEET", "CREAMY", "AROMATIC", "VANILLIN", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "peanut",
+      "name": "Roasted Peanut",
+      "category": "ingredient",
+      "region": "South America (Global)",
+      "notes": "Savory roasted legume with bold pyrazine crunch and creamy richness across Thai, West African, and Brazilian fare.",
+      "vector": [0.35, 0.08, 0.30, 0.15, 0.55, 0.10, 0.08, 0.10, 0.68, 0.85, 0.10, 0.25, 0.92, 0.08, 0.20, 0.02],
+      "tags": ["INGREDIENT", "CREAMY", "SMOKY", "UMAMI", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "CONTAINS_NUTS"]
+    },
+    {
+      "id": "ghee",
+      "name": "Clarified Ghee",
+      "category": "ingredient",
+      "region": "South Asia",
+      "notes": "Slow-browned butterfat with toasted hazelnut aroma and luscious mouthfeel.",
+      "vector": [0.38, 0.08, 0.18, 0.05, 0.48, 0.05, 0.08, 0.18, 0.42, 0.68, 0.08, 0.30, 0.98, 0.22, 0.12, 0.02],
+      "tags": ["INGREDIENT", "CREAMY", "SMOKY", "AROMATIC", "PYRAZINE", "GLUTEN_FREE", "CONTAINS_DAIRY"]
+    },
+    {
+      "id": "parmesan",
+      "name": "Aged Parmesan",
+      "category": "ingredient",
+      "region": "Italy",
+      "notes": "Crystalline aged cheese packed with free glutamates, nutty browned-butter notes, and tangy fermented bite.",
+      "vector": [0.20, 0.28, 0.82, 0.15, 0.98, 0.08, 0.12, 0.12, 0.45, 0.42, 0.08, 0.15, 0.85, 0.82, 0.15, 0.02],
+      "tags": ["INGREDIENT", "UMAMI", "CREAMY", "FERMENTED", "GLUTEN_FREE", "CONTAINS_DAIRY"]
+    },
+    {
+      "id": "berbere",
+      "name": "Berbere Spice Blend",
+      "category": "ingredient",
+      "region": "Ethiopia",
+      "notes": "Fiery toasted blend of red chili, fenugreek, cardamom, clove, ginger, and allium aromatics.",
+      "vector": [0.22, 0.25, 0.25, 0.35, 0.42, 0.94, 0.22, 0.38, 0.82, 0.78, 0.25, 0.96, 0.20, 0.15, 0.18, 0.05],
+      "tags": ["INGREDIENT", "SPICY", "AROMATIC", "SMOKY", "CAPSAICIN", "EUGENOL", "LINALOOL", "PIPERINE", "VEGAN", "GLUTEN_FREE", "ALLIUM", "NIGHTSHADE"]
+    },
+    {
+      "id": "roasted_tomato",
+      "name": "Fire-Roasted Tomato",
+      "category": "ingredient",
+      "region": "Americas & Mediterranean",
+      "notes": "Naturally glutamate-rich acidic fruit deepened by caramelization and gentle woodsmoke.",
+      "vector": [0.48, 0.68, 0.25, 0.12, 0.85, 0.18, 0.32, 0.18, 0.42, 0.72, 0.35, 0.22, 0.22, 0.12, 0.45, 0.05],
+      "tags": ["INGREDIENT", "SOUR", "SWEET", "UMAMI", "SMOKY", "PYRAZINE", "VEGAN", "GLUTEN_FREE", "NIGHTSHADE"]
+    },
+    {
+      "id": "shallot",
+      "name": "Fried Shallot",
+      "category": "ingredient",
+      "region": "Southeast & South Asia",
+      "notes": "Crisp, golden-sweet caramelized allium adding crunchy pyrazine richness to curries, noodles, and rice.",
+      "vector": [0.58, 0.15, 0.25, 0.15, 0.70, 0.38, 0.12, 0.18, 0.58, 0.82, 0.25, 0.38, 0.42, 0.18, 0.15, 0.02],
+      "tags": ["INGREDIENT", "SWEET", "UMAMI", "SMOKY", "AROMATIC", "PYRAZINE", "SULFUR_ALLIUM", "VEGAN", "GLUTEN_FREE", "ALLIUM"]
+    },
+    {
+      "id": "mango",
+      "name": "Green & Ripe Mango",
+      "category": "ingredient",
+      "region": "South Asia & Tropics",
+      "notes": "Lush tropical fruit spanning tart green mango acidity to honeyed myrcene-rich sweetness.",
+      "vector": [0.80, 0.62, 0.05, 0.08, 0.12, 0.08, 0.72, 0.55, 0.22, 0.08, 0.28, 0.22, 0.35, 0.05, 0.98, 0.12],
+      "tags": ["INGREDIENT", "SWEET", "SOUR", "CITRUS", "AROMATIC", "LIMONENE", "MYRCENE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "mustard_seed",
+      "name": "Black Mustard Seed",
+      "category": "ingredient",
+      "region": "South Asia",
+      "notes": "Popped in hot oil to release nutty-pungent sulfur aromatics and sharp earthy warmth.",
+      "vector": [0.12, 0.20, 0.15, 0.42, 0.32, 0.76, 0.18, 0.12, 0.78, 0.74, 0.28, 0.68, 0.45, 0.12, 0.08, 0.05],
+      "tags": ["INGREDIENT", "SPICY", "BITTER", "SMOKY", "AROMATIC", "PYRAZINE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "fennel_seed",
+      "name": "Fennel Seed",
+      "category": "ingredient",
+      "region": "Mediterranean & South Asia",
+      "notes": "Sweet, cooling anethole seed common in Sri Lankan curry blends, Italian sausages, and French bouillabaisse.",
+      "vector": [0.65, 0.10, 0.08, 0.18, 0.15, 0.22, 0.30, 0.58, 0.55, 0.32, 0.58, 0.74, 0.22, 0.05, 0.25, 0.52],
+      "tags": ["INGREDIENT", "SWEET", "AROMATIC", "COOLING", "ANETHOLE", "LIMONENE", "TERPENE", "VEGAN", "GLUTEN_FREE"]
+    },
+    {
+      "id": "kimchi",
+      "name": "Aged Kimchi",
+      "category": "ingredient",
+      "region": "Korea",
+      "notes": "Lacto-fermented napa cabbage glowing with lactic tang, gochugaru chili heat, garlic, and umami funk.",
+      "vector": [0.22, 0.82, 0.75, 0.18, 0.88, 0.78, 0.22, 0.12, 0.38, 0.18, 0.42, 0.28, 0.12, 0.98, 0.12, 0.15],
+      "tags": ["INGREDIENT", "SPICY", "SOUR", "UMAMI", "FERMENTED", "CAPSAICIN", "SULFUR_ALLIUM", "GLUTEN_FREE", "ALLIUM", "NIGHTSHADE"]
+    }
+  ]
+}
