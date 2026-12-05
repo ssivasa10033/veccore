@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "name": "VecCore Cuisine & Flavor Genetics",
+  "name": "VecCore Cuisine & Flavor Profiles",
   "description": "Curated 16-dimensional dense flavor profiles and 64-bit sensory, aromatic compound, and dietary bitmasks across world cuisines and culinary ingredients.",
   "dimensions": [
     "sweet",

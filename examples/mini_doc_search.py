@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Zero-dependency VecCore example: Local Mini-RAG Document Retrieval with ACL Bitmasks.
+"""Zero-dependency VecCore example: Local keyword-style document retrieval with ACL bitmasks.
+
+This is the retrieval half of a RAG pipeline only: there is no language model and no
+generation step. Embeddings are hashed character trigrams and word tokens, so matches
+are lexical rather than semantic; swap in a real sentence-embedding model for that.
 
 Uses deterministic stdlib-only signed character-trigram + word-token feature hashing
 (128-D float32 embeddings) paired with 64-bit `uint64_t` ACL/scope pre-filtering inside
@@ -188,7 +192,7 @@ def run_query(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Local zero-dep Mini-RAG search with ACL bitmasks.")
+    parser = argparse.ArgumentParser(description="Local zero-dependency document search with ACL bitmasks.")
     parser.add_argument(
         "--query",
         default="how to rotate api authentication token and handle rate limits",

@@ -14,9 +14,16 @@ __pycache__/
 .pytest_cache/
 
 # Generated flavor database and benchmark exports (source of truth: data/flavors.json)
-data/flavors.vbin
-data/flavors.meta.json
+data/*.vbin
+data/*.meta.json
 benchmarks/*.json
+
+# Editor, agent, and secret files
+.gemini/
+.vscode/
+.idea/
+.env
+.env.*
 
 # Local planning & agent docs
 GEMINI.md
