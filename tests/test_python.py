@@ -41,12 +41,15 @@ class TestCtypesABI(unittest.TestCase):
             "vec_get_vector": ctypes.POINTER(ctypes.c_float),
             "vec_get_mask": ctypes.c_int,
             "vec_add": ctypes.c_int,
+            "vec_add_batch": ctypes.c_int,
+            "vec_update": ctypes.c_int,
             "vec_save": ctypes.c_int,
             "vec_load": ctypes.c_void_p,
             "vec_dot_product": ctypes.c_float,
             "vec_cosine_similarity": ctypes.c_float,
             "vec_euclidean_distance": ctypes.c_float,
             "vec_search": ctypes.c_size_t,
+            "vec_search_range": ctypes.c_size_t,
             "vec_blend": ctypes.c_int,
         }
         for fn_name, expected_restype in expected_restypes.items():
