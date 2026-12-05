@@ -1,0 +1,6 @@
+# Isolated dependencies for the optional VecCore interactive web dashboard.
+# Core VecCore (C11 library, Python ctypes FFI, CLI, examples) remains zero-dependency.
+
+streamlit>=1.50
+plotly>=5.24
+numpy>=1.26
