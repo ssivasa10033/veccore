@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Generate dark-mode high-DPI benchmark charts for VecCore's README.
 
-Requires `matplotlib` (`pip install matplotlib`). By default, plots the verified
-Phase 6 benchmark measurements (Ryzen 9 5900X, GCC 14.2.0, Linux Docker/WSL2,
-64D Top-10, single-threaded NumPy pinned before import). Pass `--json <path>`
-to plot fresh results exported by `benchmarks/bench_search.py --json`.
+Requires `matplotlib` (`pip install matplotlib`). By default, plots the numbers in
+DEFAULT_DATA below. Pass `--json <path>` to plot fresh results exported by
+`benchmarks/bench_search.py --json`, and `--env-label` to describe the machine.
 """
 
 from __future__ import annotations
@@ -23,45 +22,49 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT_DIR = REPO_ROOT / "docs" / "charts"
 
-# Verified Phase 6 benchmark numbers (AMD Ryzen 9 5900X, GCC 14.2.0, 64D, Top-10)
+# Default numbers: per-cell median of 3 runs of `benchmarks/bench_search.py --queries 150`
+# on AMD Ryzen 9 5900X (AVX2/FMA, Docker/WSL2, Linux 6.18.58, GCC 14.2.0, Python 3.11.18,
+# NumPy 2.4.6, 1 BLAS thread), 64D, Top-10; SIMD tiers from median of 3x `make bench-simd`.
+# Re-run on your own machine and pass `--json` (and `--env-label`) to replace them.
+DEFAULT_ENV_LABEL = "AMD Ryzen 9 5900X (AVX2/FMA), GCC 14.2.0, Docker/WSL2"
 DEFAULT_DATA: dict[str, Any] = {
     "filtered_cosine": [
-        {"size": 1000, "py_ms": 0.477, "np_ms": 0.033, "vc_ms": 0.014, "ratio_vs_np": 2.48},
-        {"size": 10000, "py_ms": 4.619, "np_ms": 0.119, "vc_ms": 0.069, "ratio_vs_np": 1.73},
-        {"size": 50000, "py_ms": 22.638, "np_ms": 0.197, "vc_ms": 0.169, "ratio_vs_np": 1.17},
+        {"size": 1000, "py_ms": 0.495, "np_ms": 0.027, "vc_ms": 0.014, "ratio_vs_np": 1.89},
+        {"size": 10000, "py_ms": 4.142, "np_ms": 0.056, "vc_ms": 0.034, "ratio_vs_np": 1.64},
+        {"size": 50000, "py_ms": 23.087, "np_ms": 0.189, "vc_ms": 0.141, "ratio_vs_np": 1.34},
     ],
     "metrics_breakdown": [
-        {"metric": "Cosine", "mode": "Unfiltered", "py_ms": 227.473, "np_ms": 0.339, "vc_ms": 0.755, "speedup_vs_py": 301.1, "ratio_vs_np": 0.45},
-        {"metric": "Cosine", "mode": "Filtered (~10%)", "py_ms": 27.727, "np_ms": 0.198, "vc_ms": 0.175, "speedup_vs_py": 158.7, "ratio_vs_np": 1.13},
-        {"metric": "Euclidean", "mode": "Unfiltered", "py_ms": 192.657, "np_ms": 1.715, "vc_ms": 0.484, "speedup_vs_py": 398.4, "ratio_vs_np": 3.55},
-        {"metric": "Euclidean", "mode": "Filtered (~10%)", "py_ms": 24.473, "np_ms": 0.307, "vc_ms": 0.127, "speedup_vs_py": 192.5, "ratio_vs_np": 2.41},
-        {"metric": "Dot", "mode": "Unfiltered", "py_ms": 129.133, "np_ms": 0.292, "vc_ms": 0.424, "speedup_vs_py": 304.5, "ratio_vs_np": 0.69},
-        {"metric": "Dot", "mode": "Filtered (~10%)", "py_ms": 17.779, "np_ms": 0.172, "vc_ms": 0.116, "speedup_vs_py": 152.6, "ratio_vs_np": 1.48},
+        {"metric": "Cosine", "mode": "Unfiltered", "py_ms": 189.012, "np_ms": 0.297, "vc_ms": 0.417, "speedup_vs_py": 453.8, "ratio_vs_np": 0.71},
+        {"metric": "Cosine", "mode": "Filtered (~10%)", "py_ms": 23.703, "np_ms": 0.189, "vc_ms": 0.141, "speedup_vs_py": 167.6, "ratio_vs_np": 1.34},
+        {"metric": "Euclidean", "mode": "Unfiltered", "py_ms": 159.000, "np_ms": 0.320, "vc_ms": 0.346, "speedup_vs_py": 459.4, "ratio_vs_np": 0.92},
+        {"metric": "Euclidean", "mode": "Filtered (~10%)", "py_ms": 21.210, "np_ms": 0.210, "vc_ms": 0.129, "speedup_vs_py": 163.9, "ratio_vs_np": 1.62},
+        {"metric": "Dot", "mode": "Unfiltered", "py_ms": 115.316, "np_ms": 0.295, "vc_ms": 0.311, "speedup_vs_py": 370.7, "ratio_vs_np": 0.95},
+        {"metric": "Dot", "mode": "Filtered (~10%)", "py_ms": 15.639, "np_ms": 0.191, "vc_ms": 0.128, "speedup_vs_py": 122.4, "ratio_vs_np": 1.50},
     ],
     "simd_scaling": [
         {
             "label": "-O0",
-            "cos_unfiltered_ms": 12.314,
-            "cos_qps": 81,
-            "cos_filtered_ms": 1.239,
-            "l2_unfiltered_ms": 7.735,
-            "dot_unfiltered_ms": 6.877,
+            "cos_unfiltered_ms": 7.492,
+            "cos_qps": 133,
+            "cos_filtered_ms": 0.792,
+            "l2_unfiltered_ms": 7.728,
+            "dot_unfiltered_ms": 7.268,
         },
         {
             "label": "-O2",
-            "cos_unfiltered_ms": 0.744,
-            "cos_qps": 1345,
-            "cos_filtered_ms": 0.178,
-            "l2_unfiltered_ms": 0.388,
-            "dot_unfiltered_ms": 0.345,
+            "cos_unfiltered_ms": 0.424,
+            "cos_qps": 2358,
+            "cos_filtered_ms": 0.129,
+            "l2_unfiltered_ms": 0.387,
+            "dot_unfiltered_ms": 0.338,
         },
         {
             "label": "-O3 -march=native\n-fno-math-errno",
-            "cos_unfiltered_ms": 0.666,
-            "cos_qps": 1501,
-            "cos_filtered_ms": 0.178,
-            "l2_unfiltered_ms": 0.323,
-            "dot_unfiltered_ms": 0.276,
+            "cos_unfiltered_ms": 0.388,
+            "cos_qps": 2577,
+            "cos_filtered_ms": 0.126,
+            "l2_unfiltered_ms": 0.325,
+            "dot_unfiltered_ms": 0.278,
         },
     ],
 }
@@ -156,21 +159,26 @@ def plot_benchmark_comparison(data: dict[str, Any], out_path: Path) -> None:
     for i, row in enumerate(metrics):
         vs_np = row.get("ratio_vs_np", row["np_ms"] / row["vc_ms"])
         vs_py = row.get("speedup_vs_py", row["py_ms"] / row["vc_ms"])
-        if vs_np > 1.0:
-            anchor_y = max(row["np_ms"], row["vc_ms"])
-            badge = f"{vs_np:.2f}x vs NumPy\n({vs_py:.0f}x vs Py)"
-            ax1.annotate(
-                badge,
-                xy=(x[i] + w * 0.5, anchor_y),
-                xytext=(0, 18),
-                textcoords="offset points",
-                ha="center",
-                va="bottom",
-                fontsize=7.3,
-                color=C_WIN,
-                fontweight="bold",
-                bbox=dict(boxstyle="round,pad=0.25", facecolor="#0f2417", edgecolor=C_WIN, linewidth=0.85),
-            )
+        anchor_y = max(row["np_ms"], row["vc_ms"])
+        badge = f"{vs_np:.2f}x vs NumPy\n({vs_py:.0f}x vs Py)"
+        win = vs_np > 1.0
+        ax1.annotate(
+            badge,
+            xy=(x[i] + w * 0.5, anchor_y),
+            xytext=(0, 18),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=7.3,
+            color=C_WIN if win else MUTED,
+            fontweight="bold",
+            bbox=dict(
+                boxstyle="round,pad=0.25",
+                facecolor="#0f2417" if win else BG_FIG,
+                edgecolor=C_WIN if win else BORDER,
+                linewidth=0.85,
+            ),
+        )
 
     ax1.legend(
         loc="upper right",
@@ -190,7 +198,7 @@ def plot_benchmark_comparison(data: dict[str, Any], out_path: Path) -> None:
     np_f = [r["np_ms"] for r in filtered]
     vc_f = [r["vc_ms"] for r in filtered]
 
-    bars_np2 = ax2.bar(x2 - w2 / 2, np_f, width=w2, label="NumPy 1T (boolean mask + copy)", color=C_NUMPY)
+    bars_np2 = ax2.bar(x2 - w2 / 2, np_f, width=w2, label="NumPy 1T (best strategy)", color=C_NUMPY)
     bars_vc2 = ax2.bar(x2 + w2 / 2, vc_f, width=w2, label="VecCore C11 FFI (uint64 pre-filter)", color=C_VECCORE)
 
     ax2.set_ylim(0, max(np_f) * 1.38)
@@ -199,7 +207,7 @@ def plot_benchmark_comparison(data: dict[str, Any], out_path: Path) -> None:
     ax2.set_xticklabels(sz_labels, fontsize=9.5)
     ax2.set_xlabel("Dataset Size (64D vectors)", fontsize=10, fontweight="bold")
     ax2.set_ylabel("Median Latency (ms — lower is better)", fontsize=10, fontweight="bold")
-    ax2.set_title("64-Bit Filtered Cosine (~10% Selectivity)\nVecCore Beats NumPy 1T Across Every Scale", fontsize=11, fontweight="bold", pad=12)
+    ax2.set_title("64-Bit Filtered Cosine (~10% Selectivity)\nvs. Best Single-Threaded NumPy", fontsize=11, fontweight="bold", pad=12)
 
     for bar, col in [(b, "#d2a8ff") for b in bars_np2] + [(b, "#a5d6ff") for b in bars_vc2]:
         h = bar.get_height()
@@ -218,17 +226,23 @@ def plot_benchmark_comparison(data: dict[str, Any], out_path: Path) -> None:
     for i, r in enumerate(filtered):
         ratio = r.get("ratio_vs_np", r["np_ms"] / r["vc_ms"])
         top_y = max(r["np_ms"], r["vc_ms"])
+        win = ratio > 1.0
         ax2.annotate(
-            f"{ratio:.2f}x faster",
+            f"{ratio:.2f}x faster" if win else f"{1.0 / ratio:.2f}x slower",
             xy=(x2[i], top_y),
             xytext=(0, 20),
             textcoords="offset points",
             ha="center",
             va="bottom",
             fontsize=8.5,
-            color=C_WIN,
+            color=C_WIN if win else MUTED,
             fontweight="bold",
-            bbox=dict(boxstyle="round,pad=0.25", facecolor="#0f2417", edgecolor=C_WIN, linewidth=0.9),
+            bbox=dict(
+                boxstyle="round,pad=0.25",
+                facecolor="#0f2417" if win else BG_FIG,
+                edgecolor=C_WIN if win else BORDER,
+                linewidth=0.9,
+            ),
         )
 
     ax2.legend(
@@ -241,7 +255,7 @@ def plot_benchmark_comparison(data: dict[str, Any], out_path: Path) -> None:
     )
 
     fig.suptitle(
-        "VecCore C11 vs. NumPy (1T) & Pure Python — Ryzen 9 5900X, GCC 14.2.0 (-O3 -march=native -fno-math-errno)",
+        f"VecCore C11 vs. NumPy (1 thread) & Pure Python — {data.get('env_label', DEFAULT_ENV_LABEL)}",
         fontsize=12.5,
         fontweight="bold",
         color=TEXT,
@@ -361,7 +375,7 @@ def plot_simd_scaling(data: dict[str, Any], out_path: Path) -> None:
     ax2.text(
         0.5,
         0.95,
-        "32-byte AVX2 auto-vectorization + GCC 14 loop fission\n(strict IEEE-754 — zero -ffast-math)",
+        "SLP auto-vectorized 8-lane kernels\n(strict IEEE-754, no -ffast-math)",
         transform=ax2.transAxes,
         ha="center",
         va="top",
@@ -397,9 +411,16 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_OUT_DIR,
         help=f"Output directory for PNG charts (default: {DEFAULT_OUT_DIR}).",
     )
+    parser.add_argument(
+        "--env-label",
+        default=None,
+        help="Machine description for the chart title (default: the DEFAULT_DATA machine).",
+    )
     args = parser.parse_args(argv)
 
     data = dict(DEFAULT_DATA)
+    if args.env_label is not None:
+        data["env_label"] = args.env_label
     if args.json is not None:
         loaded = json.loads(args.json.read_text(encoding="utf-8"))
         if "filtered_cosine" in loaded:

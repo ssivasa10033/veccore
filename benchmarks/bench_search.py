@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """VecCore Benchmark Suite: Pure Python vs. NumPy vs. VecCore C11 (ctypes FFI).
 
+The NumPy baseline is the fastest reasonable single-threaded implementation: it caches
+row norms / squared norms outside the timed region and, for filtered queries, reports
+the faster of a gather-then-score and a score-then-mask strategy (see `numpy_search`).
+
 IMPORTANT: BLAS / OpenMP thread-count environment variables (`OPENBLAS_NUM_THREADS`,
 `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`)
 are configured from `--numpy-threads` (default: 1) *before* importing `numpy`, ensuring
@@ -203,82 +207,132 @@ def pure_python_search(
 
 
 # ---------------------------------------------------------------------------
-# NumPy Baseline (Vectorized float32 matrix ops + np.argpartition)
+# NumPy Baseline: the fastest reasonable single-threaded NumPy implementation.
+#
+# Everything a NumPy user would cache is computed once, outside the timed region:
+#   - Cosine: row-normalized matrix, so a query is one matrix-vector product (SGEMV).
+#   - L2:     squared row norms, so ||x - q||^2 = ||x||^2 - 2 x.q + ||q||^2 is one SGEMV
+#             (||q||^2 is constant per query and does not change the ranking). The best
+#             k + 8 candidates are then re-scored exactly, so reported distances match.
+#   - Filtered queries are timed with two strategies, and the faster one is reported:
+#       "gather": copy the matching rows (matrix[ids]) and score only those;
+#       "mask":   score every row with one SGEMV, then knock out non-matching rows.
 # ---------------------------------------------------------------------------
 
+class NumpyPrepared:
+    """Per-dataset precomputation for the NumPy baseline (not timed)."""
+
+    def __init__(self, matrix: np.ndarray) -> None:
+        self.matrix = matrix
+        norms = np.linalg.norm(matrix, axis=1).astype(np.float32)
+        safe = np.where(norms == 0.0, np.float32(1.0), norms)
+        self.normalized = np.ascontiguousarray(matrix / safe[:, None], dtype=np.float32)
+        self.sq_norms = np.einsum("ij,ij->i", matrix, matrix).astype(np.float32)
+
+
+_L2_REFINE_EXTRA = 8
+
+
+def _top_k_order(scores: np.ndarray, k: int, higher_is_better: bool) -> np.ndarray:
+    """Indices of the best `k` scores, ordered best-first with ascending-index ties."""
+    n = scores.shape[0]
+    key = -scores if higher_is_better else scores
+    if k < n:
+        part = np.argpartition(key, k - 1)[:k]
+        return part[np.lexsort((part, key[part]))]
+    return np.lexsort((np.arange(n), key))
+
+
 def numpy_search(
-    matrix: np.ndarray,
+    prep: NumpyPrepared,
     masks: np.ndarray,
     query: np.ndarray,
     top_k: int,
     metric: Metric,
     required_mask: int = 0,
     excluded_mask: int = 0,
-    row_norms: np.ndarray | None = None,
+    strategy: str = "gather",
 ) -> list[tuple[int, float]]:
     """Vectorized NumPy float32 Top-K search with optional bitmask filtering."""
     if top_k <= 0 or (required_mask & excluded_mask) != 0:
         return []
 
     filtered = (required_mask != 0) or (excluded_mask != 0)
+    ids: np.ndarray | None = None
+    keep: np.ndarray | None = None
     if filtered:
         req_u64 = np.uint64(required_mask)
         exc_u64 = np.uint64(excluded_mask)
         keep = ((masks & req_u64) == req_u64) & ((masks & exc_u64) == np.uint64(0))
-        candidate_ids = np.flatnonzero(keep)
-        if candidate_ids.size == 0:
-            return []
-        sub_mat = matrix[candidate_ids]
-        sub_norms = row_norms[candidate_ids] if row_norms is not None else None
-    else:
-        candidate_ids = None
-        sub_mat = matrix
-        sub_norms = row_norms
+        if strategy == "gather":
+            ids = np.flatnonzero(keep)
+            if ids.size == 0:
+                return []
 
-    n_cand = sub_mat.shape[0]
-    k = min(top_k, n_cand)
+    def rows(arr: np.ndarray) -> np.ndarray:
+        return arr[ids] if ids is not None else arr
 
     if metric == Metric.COSINE:
         q_norm = float(np.linalg.norm(query))
         if q_norm == 0.0:
-            scores = np.zeros(n_cand, dtype=np.float32)
+            scores = np.zeros(rows(prep.sq_norms).shape[0], dtype=np.float32)
         else:
-            dots = sub_mat @ query
-            norms = sub_norms if sub_norms is not None else np.linalg.norm(sub_mat, axis=1)
-            denom = norms * np.float32(q_norm)
-            scores = np.divide(
-                dots,
-                denom,
-                out=np.zeros_like(dots, dtype=np.float32),
-                where=denom != 0.0,
-            )
+            scores = rows(prep.normalized) @ (query / np.float32(q_norm))
             np.clip(scores, -1.0, 1.0, out=scores)
         higher_is_better = True
     elif metric == Metric.EUCLIDEAN:
-        diffs = sub_mat - query
-        scores = np.sqrt(np.einsum("ij,ij->i", diffs, diffs, optimize=True))
+        scores = rows(prep.sq_norms) - np.float32(2.0) * (rows(prep.matrix) @ query)
         higher_is_better = False
     else:  # Metric.DOT
-        scores = sub_mat @ query
+        scores = rows(prep.matrix) @ query
         higher_is_better = True
 
-    if k < n_cand:
-        if higher_is_better:
-            part_idx = np.argpartition(-scores, k - 1)[:k]
-            order = np.lexsort((part_idx, -scores[part_idx]))
-        else:
-            part_idx = np.argpartition(scores, k - 1)[:k]
-            order = np.lexsort((part_idx, scores[part_idx]))
-        top_local = part_idx[order]
-    else:
-        if higher_is_better:
-            top_local = np.lexsort((np.arange(n_cand), -scores))
-        else:
-            top_local = np.lexsort((np.arange(n_cand), scores))
+    n_valid = scores.shape[0]
+    if keep is not None and ids is None:  # "mask" strategy: score all, drop non-matching
+        n_valid = int(np.count_nonzero(keep))
+        if n_valid == 0:
+            return []
+        scores[~keep] = -np.inf if higher_is_better else np.inf
 
-    if candidate_ids is not None:
-        return [(int(candidate_ids[i]), float(scores[i])) for i in top_local]
-    return [(int(i), float(scores[i])) for i in top_local]
+    if metric == Metric.EUCLIDEAN:
+        # Approximate shortlist from the SGEMV form, then exact distances for ranking.
+        k_short = min(top_k + _L2_REFINE_EXTRA, n_valid)
+        short = _top_k_order(scores, k_short, higher_is_better=False)
+        global_ids = ids[short] if ids is not None else short
+        diffs = prep.matrix[global_ids] - query
+        exact = np.sqrt(np.einsum("ij,ij->i", diffs, diffs))
+        order = np.lexsort((global_ids, exact))[: min(top_k, n_valid)]
+        return [(int(global_ids[i]), float(exact[i])) for i in order]
+
+    order = _top_k_order(scores, min(top_k, n_valid), higher_is_better)
+    if ids is not None:
+        return [(int(ids[i]), float(scores[i])) for i in order]
+    return [(int(i), float(scores[i])) for i in order]
+
+
+def time_numpy_best(
+    prep: NumpyPrepared,
+    masks: np.ndarray,
+    queries: list[Any],
+    top_k: int,
+    metric: Metric,
+    req: int,
+    exc: int,
+    warmup: int,
+) -> tuple[dict[str, float], str]:
+    """Time every applicable NumPy strategy; return the fastest and its name."""
+    strategies = ("gather", "mask") if (req or exc) else ("gather",)
+    best: tuple[dict[str, float], str] | None = None
+    for strat in strategies:
+        t = time_fn(
+            lambda q, strat=strat: numpy_search(prep, masks, q, top_k, metric, req, exc, strat),
+            queries,
+            warmup=warmup,
+        )
+        if best is None or t["median_ms"] < best[0]["median_ms"]:
+            best = (t, strat)
+    assert best is not None
+    return best
 
 
 # ---------------------------------------------------------------------------
@@ -307,8 +361,7 @@ def generate_dataset(
     py_masks = [int(m) for m in masks_np]
 
     store = VecStore(dim=dim, capacity=count, lib_path=_ARGS.lib_path)
-    for i in range(count):
-        store.add(matrix[i], bitmask=py_masks[i])
+    store.add_batch(matrix, masks_np)
 
     return matrix, masks_np, py_vectors, py_masks, store
 
@@ -402,7 +455,7 @@ def main() -> int:
             size, dim, seed=_ARGS.seed + size
         )
         try:
-            row_norms = np.linalg.norm(matrix, axis=1)
+            prep = NumpyPrepared(matrix)
             py_count = n_queries if size < 10000 else min(n_queries, py_queries_large)
             q_py_slice = queries_py[:py_count]
 
@@ -430,11 +483,12 @@ def main() -> int:
                 py_hits = pure_python_search(
                     py_vectors, py_masks, queries_py[0], top_k, Metric.COSINE, req, exc
                 )
-                np_hits = numpy_search(
-                    matrix, masks_np, queries_np[0], top_k, Metric.COSINE, req, exc, row_norms
-                )
                 assert_top_k_parity(c_hits, py_hits, f"PurePython/{mode_name}/N={size}")
-                assert_top_k_parity(c_hits, np_hits, f"NumPy/{mode_name}/N={size}")
+                for strat in ("gather", "mask"):
+                    np_hits = numpy_search(
+                        prep, masks_np, queries_np[0], top_k, Metric.COSINE, req, exc, strat
+                    )
+                    assert_top_k_parity(c_hits, np_hits, f"NumPy-{strat}/{mode_name}/N={size}")
 
                 t_py = time_fn(
                     lambda q: pure_python_search(
@@ -443,12 +497,8 @@ def main() -> int:
                     q_py_slice,
                     warmup=1,
                 )
-                t_np = time_fn(
-                    lambda q: numpy_search(
-                        matrix, masks_np, q, top_k, Metric.COSINE, req, exc, row_norms
-                    ),
-                    queries_np,
-                    warmup=warmup,
+                t_np, np_strategy = time_numpy_best(
+                    prep, masks_np, queries_np, top_k, Metric.COSINE, req, exc, warmup
                 )
                 t_vc = time_fn(
                     lambda q: store.search(
@@ -468,6 +518,7 @@ def main() -> int:
                         "selectivity_pct": selectivity_pct,
                         "py_ms": t_py["median_ms"],
                         "np_ms": t_np["median_ms"],
+                        "np_strategy": np_strategy,
                         "vc_ms": t_vc["median_ms"],
                         "vc_p95_ms": t_vc["p95_ms"],
                         "vc_qps": t_vc["qps"],
@@ -493,17 +544,13 @@ def main() -> int:
                                 excluded_mask=exc,
                             )
                         ]
-                        np_hits = numpy_search(
-                            matrix,
-                            masks_np,
-                            queries_np[0],
-                            top_k,
-                            metric,
-                            req,
-                            exc,
-                            row_norms if metric == Metric.COSINE else None,
-                        )
-                        assert_top_k_parity(c_hits, np_hits, f"NumPy/{metric.name}/{mode_name}")
+                        for strat in ("gather", "mask"):
+                            np_hits = numpy_search(
+                                prep, masks_np, queries_np[0], top_k, metric, req, exc, strat
+                            )
+                            assert_top_k_parity(
+                                c_hits, np_hits, f"NumPy-{strat}/{metric.name}/{mode_name}"
+                            )
 
                         t_py = time_fn(
                             lambda q: pure_python_search(
@@ -512,19 +559,8 @@ def main() -> int:
                             q_py_slice,
                             warmup=1,
                         )
-                        t_np = time_fn(
-                            lambda q: numpy_search(
-                                matrix,
-                                masks_np,
-                                q,
-                                top_k,
-                                metric,
-                                req,
-                                exc,
-                                row_norms if metric == Metric.COSINE else None,
-                            ),
-                            queries_np,
-                            warmup=warmup,
+                        t_np, np_strategy = time_numpy_best(
+                            prep, masks_np, queries_np, top_k, metric, req, exc, warmup
                         )
                         t_vc = time_fn(
                             lambda q: store.search(
@@ -544,6 +580,7 @@ def main() -> int:
                                 "mode": mode_name,
                                 "py_ms": t_py["median_ms"],
                                 "np_ms": t_np["median_ms"],
+                                "np_strategy": np_strategy,
                                 "vc_ms": t_vc["median_ms"],
                                 "vc_qps": t_vc["qps"],
                                 "speedup_vs_py": t_py["median_ms"] / t_vc["median_ms"],
@@ -553,47 +590,48 @@ def main() -> int:
         finally:
             store.close()
 
-    # Print Markdown Table 1: Unfiltered Cosine
+    # "vs. NumPy" > 1.00x means VecCore is faster than the best NumPy strategy.
+    def np_cell(r: dict[str, Any]) -> str:
+        return f"{r['np_ms']:.3f} ({r['np_strategy']})"
+
     print(f"### Table 1: Unfiltered Cosine Similarity Top-{top_k} ({dim}D)\n")
     print(
-        "| Dataset Size | Pure Python (ms) | NumPy 1T (ms) | VecCore C11 FFI (ms) "
-        "| VecCore QPS | Speedup vs. Python | vs. NumPy |"
+        "| Dataset Size | Pure Python (ms) | NumPy 1T, best (ms) | VecCore FFI (ms) "
+        "| VecCore QPS | vs. Python | vs. NumPy |"
     )
     print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for r in unfiltered_rows:
         print(
             f"| {r['size']:,} | {r['py_ms']:.3f} | {r['np_ms']:.3f} | "
             f"{r['vc_ms']:.3f} (p95 {r['vc_p95_ms']:.3f}) | {r['vc_qps']:,.0f} | "
-            f"**{r['speedup_vs_py']:.1f}x** | {r['ratio_vs_np']:.2f}x |"
+            f"{r['speedup_vs_py']:.0f}x | {r['ratio_vs_np']:.2f}x |"
         )
     print()
 
-    # Print Markdown Table 2: Bitmask-Filtered Cosine (~10% selectivity)
-    print(f"### Table 2: 64-Bit Bitmask-Filtered Cosine Top-{top_k} (~10% Selectivity, {dim}D)\n")
+    print(f"### Table 2: Bitmask-Filtered Cosine Top-{top_k} (~10% Selectivity, {dim}D)\n")
     print(
-        "| Dataset Size | Pure Python (ms) | NumPy 1T (ms) | VecCore C11 FFI (ms) "
-        "| VecCore QPS | Speedup vs. Python | vs. NumPy |"
+        "| Dataset Size | Pure Python (ms) | NumPy 1T, best (ms) | VecCore FFI (ms) "
+        "| VecCore QPS | vs. Python | vs. NumPy |"
     )
     print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for r in filtered_rows:
         print(
-            f"| {r['size']:,} | {r['py_ms']:.3f} | {r['np_ms']:.3f} | "
+            f"| {r['size']:,} | {r['py_ms']:.3f} | {np_cell(r)} | "
             f"{r['vc_ms']:.3f} (p95 {r['vc_p95_ms']:.3f}) | {r['vc_qps']:,.0f} | "
-            f"**{r['speedup_vs_py']:.1f}x** | **{r['ratio_vs_np']:.2f}x** |"
+            f"{r['speedup_vs_py']:.0f}x | {r['ratio_vs_np']:.2f}x |"
         )
     print()
 
-    # Print Markdown Table 3: All Metrics Breakdown at Largest Dataset Size
-    print(f"### Table 3: All Metrics at {sizes[-1]:,} Vectors × {dim}D (Top-{top_k})\n")
+    print(f"### Table 3: All Metrics at {sizes[-1]:,} Vectors x {dim}D (Top-{top_k})\n")
     print(
-        "| Metric | Mode | Pure Python (ms) | NumPy 1T (ms) | VecCore C11 FFI (ms) "
-        "| VecCore QPS | Speedup vs. Python | vs. NumPy |"
+        "| Metric | Mode | Pure Python (ms) | NumPy 1T, best (ms) | VecCore FFI (ms) "
+        "| VecCore QPS | vs. Python | vs. NumPy |"
     )
     print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for r in metric_50k_rows:
         print(
-            f"| {r['metric']} | {r['mode']} | {r['py_ms']:.3f} | {r['np_ms']:.3f} | "
-            f"{r['vc_ms']:.3f} | {r['vc_qps']:,.0f} | **{r['speedup_vs_py']:.1f}x** | "
+            f"| {r['metric']} | {r['mode']} | {r['py_ms']:.3f} | {np_cell(r)} | "
+            f"{r['vc_ms']:.3f} | {r['vc_qps']:,.0f} | {r['speedup_vs_py']:.0f}x | "
             f"{r['ratio_vs_np']:.2f}x |"
         )
     print()
