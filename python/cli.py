@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive & one-shot CLI for the VecCore Cuisine & Flavor Genetics engine."""
+"""Interactive & one-shot CLI for the VecCore Cuisine & Flavor Profiles engine."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ _METRIC_MAP: dict[str, Metric] = {
 }
 
 _HELP_TEXT = """\
-VecCore Flavor Genetics CLI — Commands:
+VecCore Flavor Profiles CLI — Commands:
   search <item> [--top-k N] [--metric cosine|euclidean|dot]
                 [--require TAG,...] [--exclude TAG,...]
                 [--only ingredients|cuisines|all] [--include-self]
@@ -497,7 +497,7 @@ class FlavorCLI:
 
 def _run_repl(cli: FlavorCLI, out: TextIO) -> int:
     out.write(
-        f"VecCore Flavor Genetics CLI — Loaded {cli.store.count} vectors "
+        f"VecCore Flavor Profiles CLI — Loaded {cli.store.count} vectors "
         f"({cli.store.dim}D) in C11 engine.\n"
         "Type 'help' for commands, 'blend sri_lankan_tamil brazilian' to try fusion search, "
         "or 'quit' to exit.\n\n"
@@ -540,7 +540,7 @@ def main(
 
     parser = argparse.ArgumentParser(
         prog="cli.py",
-        description="VecCore Cuisine & Flavor Genetics interactive and one-shot CLI.",
+        description="VecCore Cuisine & Flavor Profiles interactive and one-shot CLI.",
         add_help=True,
     )
     parser.add_argument(

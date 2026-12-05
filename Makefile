@@ -53,7 +53,7 @@ else
   VEC_INFO_FLAGS := -fopt-info-vec-optimized
 endif
 
-.PHONY: all shared test asan valgrind test-python build-data examples bench-c bench bench-simd clean
+.PHONY: all shared test asan valgrind test-portable-io test-limits test-all test-python test-python-asan build-data examples dashboard bench-c bench bench-simd clean
 
 all: shared
 
@@ -79,12 +79,31 @@ test: $(TEST_BIN)
 
 asan: test
 
+# Exercise the byte-by-byte little-endian .vbin path that big-endian hosts use.
+test-portable-io: $(CORE_SRCS) $(TEST_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
+	$(CC) $(ASAN_CFLAGS) -DVECCORE_FORCE_PORTABLE_IO -o $(BUILD_DIR)/test_core_portable_io $(CORE_SRCS) $(TEST_SRCS) $(ASAN_LDFLAGS)
+	./$(BUILD_DIR)/test_core_portable_io
+
+# Rebuild with a tiny VECCORE_MAX_COUNT so the uint32 ID cap can be tested quickly.
+test-limits: $(CORE_SRCS) $(TEST_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
+	$(CC) $(ASAN_CFLAGS) -DVECCORE_MAX_COUNT=40 -DVECCORE_LIMIT_TEST -o $(BUILD_DIR)/test_core_limits $(CORE_SRCS) $(TEST_SRCS) $(ASAN_LDFLAGS)
+	./$(BUILD_DIR)/test_core_limits
+
+test-all: test test-portable-io test-limits
+
 valgrind: $(CORE_SRCS) $(TEST_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
 	$(CC) $(COMMON_CFLAGS) -g -O1 -o $(BUILD_DIR)/test_core_vg $(CORE_SRCS) $(TEST_SRCS) $(SHARED_LDFLAGS)
 	valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --error-exitcode=1 ./$(BUILD_DIR)/test_core_vg
 
 test-python: $(SHARED_LIB)
 	$(PYTHON) -m unittest discover -s tests -p "test_*.py" -v
+
+# Linux: run the Python suite against an AddressSanitizer build of the library
+# (catches use-after-free from unsynchronized concurrent access, see docs/fixes/07).
+test-python-asan: $(CORE_SRCS) include/veccore.h Makefile | $(BUILD_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -Iinclude -g -O1 -fsanitize=address -fPIC -shared -o $(BUILD_DIR)/libveccore_asan.so $(CORE_SRCS) -lm
+	VECCORE_LIB_PATH=$(CURDIR)/$(BUILD_DIR)/libveccore_asan.so ASAN_OPTIONS=detect_leaks=0 \
+		LD_PRELOAD=$$($(CC) -print-file-name=libasan.so) $(PYTHON) -m pytest tests/test_python.py tests/test_review_fixes.py -q
 
 build-data:
 	$(PYTHON) scripts/build_flavor_db.py
@@ -94,7 +113,10 @@ examples: $(SHARED_LIB) $(EXAMPLE_BIN)
 	@echo ""
 	$(PYTHON) examples/movie_blender.py
 	@echo ""
-	$(PYTHON) examples/mini_rag_search.py
+	$(PYTHON) examples/mini_doc_search.py
+
+dashboard: $(SHARED_LIB) build-data
+	streamlit run dashboard/app.py
 
 bench-c: $(BENCH_BIN)
 	./$(BENCH_BIN)

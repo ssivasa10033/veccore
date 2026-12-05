@@ -1,0 +1,28 @@
+# Git & IDE metadata
+.git/
+.gitignore
+.DS_Store
+
+# Build outputs & compiled binaries (rebuilt cleanly inside container)
+build/
+*.o
+*.exe
+*.so
+*.dll
+*.dylib
+*.dSYM/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Generated data & benchmark dumps (rebuilt & verified during Docker build)
+data/flavors.vbin
+data/flavors.meta.json
+benchmarks/*.json
+
+# Local private planning & reference docs
+GEMINI.md
+veccore_product_requirements_document.md
+veccore_architecture_rationale_interview_guide.md

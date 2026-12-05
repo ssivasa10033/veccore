@@ -35,6 +35,12 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: make clean && make asan
 
+      - name: C11 tests for portable .vbin byte order and the uint32 ID cap
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: make test-portable-io test-limits
+
       - name: C11 unit tests under Valgrind Memcheck
         run: make valgrind
 
@@ -49,14 +55,17 @@ jobs:
           make shared
           python3 scripts/build_flavor_db.py --verify
 
-      - name: Run full Python FFI & CLI pytest suite (enforce 0 skips)
+      - name: Run full Python FFI, CLI & dashboard pytest suite (enforce 0 skips)
         run: |
           set -o pipefail
-          python3 -m pytest tests/test_python.py tests/test_phase5.py -v -rs | tee build/pytest.log
+          python3 -m pytest tests/test_python.py tests/test_phase5.py tests/test_review_fixes.py tests/test_dashboard.py -v -rs | tee build/pytest.log
           if grep -E "skipped|SKIPPED" build/pytest.log; then
             echo "ERROR: Unexpected skipped tests detected in CI!"
             exit 1
           fi
+
+      - name: Python suite against an AddressSanitizer build of libveccore
+        run: make test-python-asan
 
       - name: Verify C example under ASan + UBSan + LSan and Valgrind
         env:
