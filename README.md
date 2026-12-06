@@ -7,6 +7,8 @@ VecCore is a small, dependency-free C11 library for **exact (brute-force) neares
 
 On one core it's **1.3–1.6x faster than well-tuned NumPy on tag-filtered queries** at 50k vectors, because it tests the mask and scores in one pass instead of copying matching rows out. On unfiltered queries NumPy's BLAS matrix-vector product is faster: about even at 1k vectors, 1.05–1.4x faster than VecCore at 50k. Against pure Python it's roughly 120–460x faster at 50k.
 
+<img width="1668" height="804" alt="image" src="https://github.com/user-attachments/assets/04caa2c2-2f58-45d3-9252-63bc8f69d023" />
+
 ## What it is, and what it isn't
 
 | It is | It isn't |
